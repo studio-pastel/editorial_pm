@@ -588,10 +588,10 @@ function castCounts(list, col) {
   if (col) list.forEach((p) => { const v = String(p[col] || '').trim(); if (v) m.set(v, (m.get(v) || 0) + 1); });
   return [...m.entries()];
 }
-/** 撮影済／未撮影 pill; a button that flips it for those who may update (社内・チームメンバー) */
+const castShotDone = (p) => String(p[CAST_SHOT] || '').trim() === '撮影済';
+/** 撮影済／未撮影 pill (anything but 撮影済, blank included, counts as 未撮影); a button that flips it for those who may update (社内・チームメンバー) */
 function castShotChip(p) {
-  const v = String(p[CAST_SHOT] || '').trim(), done = v === '撮影済';
-  const label = done ? '撮影済' : v === '未撮影' ? '未撮影' : '未入力', cls = 'pill ' + (done ? 'ok' : v === '未撮影' ? 'ng' : 'none');
+  const done = castShotDone(p), label = done ? '撮影済' : '未撮影', cls = 'pill ' + (done ? 'ok' : 'ng');
   if (!canCastShot()) return el('span', { class: cls, text: label });
   const next = done ? '未撮影' : '撮影済';
   const b = el('button', { type: 'button', class: cls + ' pillbtn', title: '押すと' + next + 'にします', 'aria-label': (p[castNameCol()] || '') + '：' + label + '（押すと' + next + 'にします）' }, label);
@@ -618,12 +618,11 @@ function renderCast() {
   $('castShot').closest('label').hidden = !hasShot;
   const kind = $('castKind').value, dept = $('castDept').value, shot = hasShot ? $('castShot').value : '';
   const q = z2h($('castQ').value).toLowerCase();
-  const list = all.filter((p) => (!kind || p[kCol] === kind) && (!dept || p[dCol] === dept) && (!shot || String(p[CAST_SHOT] || '').trim() === shot) &&
+  const list = all.filter((p) => (!kind || p[kCol] === kind) && (!dept || p[dCol] === dept) && (!shot || (shot === '撮影済') === castShotDone(p)) &&
     (!q || z2h(head.map((h) => p[h] || '').join(' ')).toLowerCase().indexOf(q) >= 0));
   hint.append(list.length === all.length ? all.length + '件' : all.length + '件中 ' + list.length + '件を表示');
   if (hasShot) {
-    const target = all.filter((p) => String(p[CAST_SHOT] || '').trim()), done = target.filter((p) => p[CAST_SHOT] === '撮影済').length;
-    hint.append('。撮影済 ', el('b', { text: done + '／' + target.length + '名' }));
+    hint.append('。撮影済 ', el('b', { text: all.filter(castShotDone).length + '／' + all.length + '名' }));
   }
   hint.append('。撮影状況' + (canCastShot() ? 'は押して切り替え、ほかの項目' : '以外') + 'はスプレッドシートの「' + (S.castTab || 'ポートレート') + '」タブで編集します（読み込み直すと反映）。');
   const cols = head.filter((h) => h && !(h === kanaCol && nameCol));
