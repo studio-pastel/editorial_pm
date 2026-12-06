@@ -606,6 +606,7 @@ function castShotChip(p) {
   return b;
 }
 function renderCast() {
+  renderCastLinks();
   const t = $('castTable'), hint = $('castHint'); t.textContent = ''; hint.textContent = '';
   if (!hasFeature('cast')) { hint.textContent = RELAY_OLD; return; }
   const head = S.castHead || [], all = S.cast || [];

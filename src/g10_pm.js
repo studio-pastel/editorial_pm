@@ -349,9 +349,10 @@ function figureSection(label) {
 /* sort of the figure list: a column header toggles 昇順 → 降順; ties fall back to page order */
 let figSort = { key: 'ページ', dir: 1 };
 const FIG_SORTABLE = { 'ページ': 'ページ', '番号': '図版番号', '種別': '種別', '手配状況': '手配状況', '提供元・撮影者': '提供元・撮影者', 'クレジット': 'クレジット', '更新': '更新日時' };
-/** links shown at the top of the 図版 tab, from the 設定 row 「図版タブのリンク」: one per line, 「ラベル URL」 */
-function figTabLinks() {
-  const row = (S.settingsRows || []).find((r) => r && /^図版(タブの)?リンク$/.test(String(r[0] || '').trim()));
+/** links shown at the top of the ポートレート tab, from the 設定 row 「ポートレートタブのリンク」 (formerly 「図版タブのリンク」): one per line, 「ラベル URL」 */
+function castTabLinks() {
+  const rows = (S.settingsRows || []).filter((r) => r && /^(ポートレート|図版)(タブの)?リンク$/.test(String(r[0] || '').trim()));
+  const row = rows.find((r) => /^ポートレート/.test(String(r[0]).trim())) || rows[0];
   if (!row) return [];
   return String(row[1] || '').split(/\r?\n/).map((line) => {
     const m = line.match(/https?:\/\/[^\s　]+/);
@@ -360,13 +361,12 @@ function figTabLinks() {
     return { url: m[0], label: label || m[0] };
   }).filter(Boolean);
 }
-function renderFigLinks() {
-  const box = $('figLinks'), links = figTabLinks();
+function renderCastLinks() {
+  const box = $('castLinks'), links = castTabLinks();
   box.textContent = ''; box.hidden = !links.length;
   links.forEach((l) => box.appendChild(el('a', { href: l.url, target: '_blank', rel: 'noopener' }, el('span', { class: 'ico', 'aria-hidden': 'true', text: '📅' }), l.label, el('span', { class: 'ext', 'aria-hidden': 'true', text: ' ↗' }))));
 }
 function renderFigures() {
-  renderFigLinks();
   const fsel = $('figFilter');
   if (!fsel.options.length) { fsel.appendChild(el('option', { value: '', text: 'すべて' })); FIG_STATES.forEach((s) => fsel.appendChild(el('option', { value: s, text: s }))); }
   const want = fsel.value;
