@@ -160,6 +160,18 @@ ok(r.features.indexOf('cast') >= 0 && Array.isArray(r.cast) && r.cast.length ===
 ss.sheets.push(new (ss.sheets[0].constructor)(ss, '人選リスト', [['区分', '学科', '氏名', '掲載ページ'], ['在学生', 'AE', '架空 一郎', 'P12'], ['卒業生', 'VD', '架空 花子', 'P24–25']]));
 r = W.call({ action: 'load', session: S_EXT, sheet: SID });
 ok(r.cast.length === 3 && r.cast[2][2] === '架空 花子' && r.tab === '台割／表', '人選リスト is read for every role and never picked as the 台割 tab');
+ok(r.castTab === '人選リスト' && r.features.indexOf('castShot') >= 0, 'the old tab name 人選リスト is still read');
+const castSh = ss.getSheetByName('人選リスト');
+r = W.call({ action: 'castShot', session: S_CLIENT, sheet: SID, row: 2, name: '架空 一郎', value: '撮影済' }); ok(!r.ok && r.code === 'forbidden', 'client cannot set 撮影状況');
+r = W.call({ action: 'castShot', session: S_EXT, sheet: SID, row: 2, name: '架空 一郎', value: 'done' }); ok(!r.ok && r.code === 'bad_request', '撮影状況 must be 未撮影 or 撮影済');
+r = W.call({ action: 'castShot', session: S_EXT, sheet: SID, row: 2, name: '架空 一郎', value: '撮影済' });
+ok(r.ok && r.row === 2 && castSh.cells[0][4] === '撮影状況' && castSh.cells[1][4] === '撮影済', 'team member sets 撮影済; the 撮影状況 column is added when missing');
+castSh.cells.splice(1, 0, ['在学生', 'PC', '架空 三郎', 'P20', '']);           // someone inserted a row in the spreadsheet meanwhile
+r = W.call({ action: 'castShot', session: S_OWNER, sheet: SID, row: 3, name: '架空 花子', value: '未撮影' });
+ok(r.ok && r.row === 4 && castSh.cells[3][4] === '未撮影' && castSh.cells[2][4] === '撮影済', 'row moved: found again by 氏名');
+r = W.call({ action: 'castShot', session: S_OWNER, sheet: SID, row: 2, name: '架空 なし', value: '撮影済' }); ok(!r.ok && r.code === 'stale', 'unknown 氏名 refused as stale');
+castSh.name = 'ポートレート';
+r = W.call({ action: 'load', session: S_EXT, sheet: SID }); ok(r.castTab === 'ポートレート' && r.cast.length === 4 && r.tab === '台割／表', 'ポートレート tab read under its new name');
 W.mails.length = 0;
 W.call({ action: 'commentAdd', session: S_CLIENT, sheet: SID, page: 'P2', text: 'テスト', origin: 'https://studio-pastel.github.io/editorial_pm/' });
 FLUSH();
@@ -302,7 +314,7 @@ ok(W.mails.length && W.mails[0].name === 'エディトリアルPM' && /エディ
   const m = W.mails[0];
   ok(r.ok && r.invited && W.mails.length === 1 && m.to === 'photo@example.com' && m.replyTo === 'owner@example.com' && m.name === 'エディトリアルPM', 'invite sent to the new member, reply-to the inviter');
   ok(m.subject === '［サンプル冊子2028］エディトリアルPMへのご招待', 'invite subject: ' + m.subject);
-  ok(m.body.indexOf('写真 花子様') === 0 && /制作 太郎さんから、「サンプル冊子2028」/.test(m.body) && m.body.indexOf('   ' + ORIGIN + '\n') > 0 && /（photo@example.com）/.test(m.body) && /チームメンバー：閲覧、コメント、進捗と図版の更新、タスク/.test(m.body) && !/【/.test(m.body), 'invite body filled in (template A)');
+  ok(m.body.indexOf('写真 花子様') === 0 && /制作 太郎さんから、「サンプル冊子2028」/.test(m.body) && m.body.indexOf('   ' + ORIGIN + '\n') > 0 && /（photo@example.com）/.test(m.body) && /チームメンバー：閲覧、コメント、進捗・図版・ポートレートの撮影状況の更新、タスク/.test(m.body) && !/【/.test(m.body), 'invite body filled in (template A)');
   W.mails.length = 0;
   r = W.call({ action: 'memberSave', session: S_OWNER, sheet: SID, email: 'noinvite@example.com', name: 'x', role: 'クライアント', invite: false, origin: ORIGIN }); ok(r.ok && !r.invited && W.mails.length === 0, 'no mail when the box is unchecked');
   r = W.call({ action: 'memberSave', session: S_OWNER, sheet: SID, email: 'badorigin@example.com', name: 'x', role: 'クライアント', invite: true, origin: 'https://evil.example/' });

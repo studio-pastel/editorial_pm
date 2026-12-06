@@ -209,7 +209,7 @@ function renderDetail() {
   const src = a && S.sources.get(a.src);
   body.appendChild(el('section', { class: 'dsec' }, el('h3', { text: 'デザイン' }),
     a ? el('p', null, (src && src.name ? src.name : 'PDF') + ' の ' + a.page + 'ページ目', ' ', el('button', { class: 'btn sm', onclick: () => { setView('board'); goToKey(k); } }, '3Dで見る')) : el('p', { class: 'muted', text: 'まだPDFが貼られていません' })));
-  // 人選
+  // ポートレート（このページの人）
   const cs = castSection(k); if (cs) body.appendChild(cs);
   // コメント
   body.appendChild(commentSection(label));
@@ -695,7 +695,7 @@ function wirePM() {
   $('cSearch').addEventListener('input', renderComments);
   $('figFilter').addEventListener('change', renderFigures);
   $('figSource').addEventListener('change', renderFigures);
-  ['castKind', 'castDept'].forEach((id) => $(id).addEventListener('change', renderCast));
+  ['castKind', 'castDept', 'castShot'].forEach((id) => $(id).addEventListener('change', renderCast));
   $('castQ').addEventListener('input', renderCast);
   $('btnFigAdd').addEventListener('click', () => showFigForm(null));
   $('progSection').addEventListener('change', renderProgress);

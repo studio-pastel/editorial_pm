@@ -476,7 +476,7 @@ body.is-stale .syncing { display: inline-flex; }
 .yen input { border: 0 !important; box-shadow: none !important; outline: none; flex: 1; min-width: 0; text-align: right; font-family: var(--font-mono); font-size: 15px; line-height: 1.6; font-variant-numeric: tabular-nums; padding: 6px 10px; background: transparent; color: var(--fg); }
 .rec { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 td.nowrap { white-space: nowrap; }
-/* 人選 */
+/* ポートレート */
 td.castname b { display: block; white-space: nowrap; }
 td.castname small { display: block; font-size: 11px; white-space: nowrap; }
 #castQ { min-width: 12em; }
@@ -484,6 +484,7 @@ td.castname small { display: block; font-size: 11px; white-space: nowrap; }
 .castlist li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
 .castlist li:last-child { border-bottom: 0; }
 .castlist li b { margin-right: .6em; }
+.castlist li .pill { margin-right: .6em; padding: 3px 8px; font-size: 11px; }
 .castlist li span { font-size: 12px; }
 .datebox { display: grid; gap: 4px; }
 .datein { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
@@ -506,6 +507,7 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
 .pill { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1; padding: 5px 10px; border-radius: 999px; white-space: nowrap; border: 0; color: #fff; }
 .pill.ok { background: #15803d; }
 .pill.ng { background: #e2471c; }
+.pill.none { background: #8a9096; }
 .pillbtn { cursor: pointer; font-family: inherit; }
 .pillbtn:hover { filter: brightness(1.08); }
 .pillbtn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
@@ -552,7 +554,7 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
     <button class="vtab" id="vt-minutes" data-view="minutes">議事録</button>
     <button class="vtab" id="vt-comments" data-view="comments">コメント<b class="badge" id="badgeComments" hidden></b></button>
     <button class="vtab" id="vt-figures" data-view="figures">図版</button>
-    <button class="vtab" id="vt-cast" data-view="cast">人選</button>
+    <button class="vtab" id="vt-cast" data-view="cast">ポートレート</button>
     <button class="vtab" id="vt-expenses" data-view="expenses" hidden>経費</button>
     <button class="vtab" id="vt-members" data-view="members" hidden>メンバー</button>
   </nav>
@@ -793,13 +795,14 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
     </section>
   </div>
 
-  <!-- ============ 人選 ============ -->
+  <!-- ============ ポートレート ============ -->
   <div class="view" id="view-cast" hidden>
     <section class="panel">
       <div class="vhead">
-        <h2>人選リスト</h2>
+        <h2>ポートレート</h2>
         <label class="field inline"><span>区分</span><select id="castKind"></select></label>
         <label class="field inline"><span>学科</span><select id="castDept"></select></label>
+        <label class="field inline"><span>撮影</span><select id="castShot"><option value="">すべて</option><option value="未撮影">未撮影</option><option value="撮影済">撮影済</option></select></label>
         <label class="field inline"><span>検索</span><input type="search" id="castQ" placeholder="氏名・所属など"></label>
       </div>
       <p class="hint" id="castHint"></p>
@@ -824,7 +827,7 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
   <div class="view" id="view-members" hidden>
     <section class="panel">
       <h2>メンバー</h2>
-      <p class="hint">ここに登録したGoogleアカウントだけがログインできます。社内：すべて操作できる／クライアント：閲覧・コメント・経費の閲覧／チームメンバー：閲覧・コメント・進捗と図版の更新（経費は表示されません）。招待メールは入口のURLと開き方を案内し、返信はあなたに届きます。</p>
+      <p class="hint">ここに登録したGoogleアカウントだけがログインできます。社内：すべて操作できる／クライアント：閲覧・コメント・経費の閲覧／チームメンバー：閲覧・コメント・進捗と図版とポートレートの撮影状況の更新（経費は表示されません）。招待メールは入口のURLと開き方を案内し、返信はあなたに届きます。</p>
       <div class="memadd">
         <label class="field"><span>メールアドレス（Googleアカウント）</span><input id="mEmail" type="email" autocomplete="off"></label>
         <label class="field"><span>名前</span><input id="mName" type="text" autocomplete="off"></label>
@@ -2229,6 +2232,14 @@ function tableObjects(rows) {
   return rows.slice(1).filter((r) => r.some((c) => String(c).trim() !== '')).map((r) => { const o = {}; h.forEach((k, i) => { if (k) o[k] = r[i] == null ? '' : String(r[i]); }); return o; });
 }
 
+/** rows of the ポートレート tab, each with _row = its 1-based sheet row (for writing 撮影状況 back) */
+function castObjects(rows) {
+  if (!rows || rows.length < 2) return [];
+  const h = rows[0].map((x) => String(x).trim());
+  return rows.map((r, i) => [r, i + 1]).slice(1).filter(([r]) => r.some((c) => String(c).trim() !== ''))
+    .map(([r, n]) => { const o = { _row: n }; h.forEach((k, i) => { if (k) o[k] = r[i] == null ? '' : String(r[i]); }); return o; });
+}
+
 /* ---- roles ---- */
 const role = () => (S.me && S.me.key) || '';
 const isStaff = () => role() === 'staff';
@@ -2326,7 +2337,8 @@ function applyLoad(r) {
   S.minutes = tableObjects(r.minutes);
   S.tasks = tableObjects(r.tasks);
   S.castHead = r.cast && r.cast[0] ? r.cast[0].map((x) => String(x).trim()) : [];
-  S.cast = tableObjects(r.cast);
+  S.castTab = r.castTab || '人選リスト';
+  S.cast = castObjects(r.cast);
   S.schedule = r.schedule;
   S.notices = r.notices || [];
 }
@@ -2443,7 +2455,7 @@ function renderProjectUI() {
   const a = $('sheetLink'); a.href = 'https://docs.google.com/spreadsheets/d/' + S.sheetId + '/edit'; a.textContent = S.sheetName || S.sheetId;
   $('shareUrl').textContent = projectUrl(S.sheetId);
   const sel = $('tabSelect'); sel.textContent = '';
-  const special = ['デザイン', '設定', 'メンバー', 'コメント', '図版', '経費', '議事録', 'タスク', '通知', '人選リスト'];
+  const special = ['デザイン', '設定', 'メンバー', 'コメント', '図版', '経費', '議事録', 'タスク', '通知', 'ポートレート', '人選リスト'];
   S.tabs.filter((t) => special.indexOf(t.title) < 0).forEach((t) => { const o = document.createElement('option'); o.value = t.title; o.textContent = t.title; sel.appendChild(o); });
   sel.value = S.tabName; sel.disabled = !isStaff();
   renderColMap();
@@ -2896,7 +2908,7 @@ function renderDetail() {
   const src = a && S.sources.get(a.src);
   body.appendChild(el('section', { class: 'dsec' }, el('h3', { text: 'デザイン' }),
     a ? el('p', null, (src && src.name ? src.name : 'PDF') + ' の ' + a.page + 'ページ目', ' ', el('button', { class: 'btn sm', onclick: () => { setView('board'); goToKey(k); } }, '3Dで見る')) : el('p', { class: 'muted', text: 'まだPDFが貼られていません' })));
-  // 人選
+  // ポートレート（このページの人）
   const cs = castSection(k); if (cs) body.appendChild(cs);
   // コメント
   body.appendChild(commentSection(label));
@@ -3382,7 +3394,7 @@ function wirePM() {
   $('cSearch').addEventListener('input', renderComments);
   $('figFilter').addEventListener('change', renderFigures);
   $('figSource').addEventListener('change', renderFigures);
-  ['castKind', 'castDept'].forEach((id) => $(id).addEventListener('change', renderCast));
+  ['castKind', 'castDept', 'castShot'].forEach((id) => $(id).addEventListener('change', renderCast));
   $('castQ').addEventListener('input', renderCast);
   $('btnFigAdd').addEventListener('click', () => showFigForm(null));
   $('progSection').addEventListener('change', renderProgress);
@@ -3958,9 +3970,12 @@ function wireBell() {
   setInterval(() => { if (!document.hidden) refreshNotices(); }, 180000);
 }
 
-/* ---- 人選 (read-only view of the 人選リスト tab; edited in the spreadsheet) ---- */
+/* ---- ポートレート (the ポートレート tab, formerly 人選リスト: edited in the spreadsheet; 撮影状況 is set from the app) ---- */
+const CAST_SHOT = '撮影状況';
 const castCol = (re) => (S.castHead || []).find((h) => re.test(h)) || '';
 const castPageCol = () => castCol(/掲載|ページ|頁/);
+const castNameCol = () => castCol(/^氏名$|^名前$/);
+const canCastShot = () => canFigures() && hasFeature('castShot');
 /** "P24–25、P33" -> [{ label: 'P24-25', key: 24 }, { label: 'P33', key: 33 }] */
 function castPages(v) {
   return z2h(v).split(',').map((x) => x.trim()).filter(Boolean).map((seg) => ({ label: seg, key: parsePageSpec(seg)[0] }));
@@ -3982,47 +3997,75 @@ function castCounts(list, col) {
   if (col) list.forEach((p) => { const v = String(p[col] || '').trim(); if (v) m.set(v, (m.get(v) || 0) + 1); });
   return [...m.entries()];
 }
+/** 撮影済／未撮影 pill; a button that flips it for those who may update (社内・チームメンバー) */
+function castShotChip(p) {
+  const v = String(p[CAST_SHOT] || '').trim(), done = v === '撮影済';
+  const label = done ? '撮影済' : v === '未撮影' ? '未撮影' : '未入力', cls = 'pill ' + (done ? 'ok' : v === '未撮影' ? 'ng' : 'none');
+  if (!canCastShot()) return el('span', { class: cls, text: label });
+  const next = done ? '未撮影' : '撮影済';
+  const b = el('button', { type: 'button', class: cls + ' pillbtn', title: '押すと' + next + 'にします', 'aria-label': (p[castNameCol()] || '') + '：' + label + '（押すと' + next + 'にします）' }, label);
+  b.addEventListener('click', async () => {
+    const r = await busy(b, () => relay('castShot', { row: p._row, name: p[castNameCol()] || '', value: next }));
+    if (!r) return;
+    p[CAST_SHOT] = r.value; p._row = r.row;
+    if ((S.castHead || []).indexOf(CAST_SHOT) < 0) S.castHead.push(CAST_SHOT);
+    toast((p[castNameCol()] || '') + '：' + r.value + 'にしました');
+    if (curView === 'cast') renderCast(); else b.replaceWith(castShotChip(p));
+  });
+  return b;
+}
 function renderCast() {
   const t = $('castTable'), hint = $('castHint'); t.textContent = ''; hint.textContent = '';
   if (!hasFeature('cast')) { hint.textContent = RELAY_OLD; return; }
   const head = S.castHead || [], all = S.cast || [];
-  if (!head.length) { hint.textContent = 'スプレッドシートに「人選リスト」タブを作ると、ここに表示されます（1行目が見出し）。'; return; }
-  const kCol = castCol(/^区分$/), dCol = castCol(/^学科$/), nameCol = castCol(/^氏名$|^名前$/), kanaCol = castCol(/^カナ|ふりがな|フリガナ/), pCol = castPageCol();
+  if (!head.length) { hint.textContent = 'スプレッドシートに「ポートレート」タブを作ると、ここに表示されます（1行目が見出し）。'; return; }
+  const kCol = castCol(/^区分$/), dCol = castCol(/^学科$/), nameCol = castNameCol(), kanaCol = castCol(/^カナ|ふりがな|フリガナ/), pCol = castPageCol();
+  const hasShot = head.indexOf(CAST_SHOT) >= 0;
   castFill($('castKind'), castCounts(all, kCol)); $('castKind').closest('label').hidden = !kCol;
   castFill($('castDept'), castCounts(all, dCol)); $('castDept').closest('label').hidden = !dCol;
-  const kind = $('castKind').value, dept = $('castDept').value;
+  $('castShot').closest('label').hidden = !hasShot;
+  const kind = $('castKind').value, dept = $('castDept').value, shot = hasShot ? $('castShot').value : '';
   const q = z2h($('castQ').value).toLowerCase();
-  const list = all.filter((p) => (!kind || p[kCol] === kind) && (!dept || p[dCol] === dept) &&
+  const list = all.filter((p) => (!kind || p[kCol] === kind) && (!dept || p[dCol] === dept) && (!shot || String(p[CAST_SHOT] || '').trim() === shot) &&
     (!q || z2h(head.map((h) => p[h] || '').join(' ')).toLowerCase().indexOf(q) >= 0));
-  hint.append(list.length === all.length ? all.length + '件' : all.length + '件中 ' + list.length + '件を表示', '。編集はスプレッドシートの「人選リスト」タブで行います（読み込み直すと反映）。');
+  hint.append(list.length === all.length ? all.length + '件' : all.length + '件中 ' + list.length + '件を表示');
+  if (hasShot) {
+    const target = all.filter((p) => String(p[CAST_SHOT] || '').trim()), done = target.filter((p) => p[CAST_SHOT] === '撮影済').length;
+    hint.append('。撮影済 ', el('b', { text: done + '／' + target.length + '名' }));
+  }
+  hint.append('。撮影状況' + (canCastShot() ? 'は押して切り替え、ほかの項目' : '以外') + 'はスプレッドシートの「' + (S.castTab || 'ポートレート') + '」タブで編集します（読み込み直すと反映）。');
   const cols = head.filter((h) => h && !(h === kanaCol && nameCol));
+  if (!hasShot && canCastShot() && nameCol) cols.push(CAST_SHOT);
   t.appendChild(el('thead', null, el('tr', null, cols.map((h) => el('th', { text: h })))));
   const tb = el('tbody');
   list.forEach((p) => {
     tb.appendChild(el('tr', null, cols.map((h) => {
       const v = p[h] || '';
+      if (h === CAST_SHOT) return el('td', { class: 'nowrap' }, castShotChip(p));
       if (h === nameCol) return el('td', { class: 'castname' }, el('b', { text: v }), kanaCol && p[kanaCol] ? el('small', { class: 'muted', text: p[kanaCol] }) : null);
       if (h === pCol) return el('td', { class: 'nowrap' }, castPageCell(v));
       return el('td', { class: v.length > 24 ? 'wrap' : '', text: v });
     })));
   });
-  if (!list.length) tb.appendChild(el('tr', null, el('td', { colspan: cols.length, class: 'muted', text: all.length ? '条件に合う人はいません' : '人選リストは空です' })));
+  if (!list.length) tb.appendChild(el('tr', null, el('td', { colspan: cols.length, class: 'muted', text: all.length ? '条件に合う人はいません' : 'ポートレートの一覧は空です' })));
   t.appendChild(tb);
 }
-/** detail panel: who appears on this page */
+/** detail panel: who appears on this page, with 撮影状況 */
 function castSection(k) {
   if (!hasFeature('cast') || !(S.cast || []).length) return null;
   const pCol = castPageCol(); if (!pCol) return null;
   const want = kstr(k);
   const list = S.cast.filter((p) => parsePageSpec(p[pCol] || '').some((x) => kstr(x) === want));
   if (!list.length) return null;
-  const kCol = castCol(/^区分$/), nameCol = castCol(/^氏名$|^名前$/), orgCol = castCol(/所属|勤務先/), cCol = castCol(/^コース$/);
+  const kCol = castCol(/^区分$/), nameCol = castNameCol(), orgCol = castCol(/所属|勤務先/), cCol = castCol(/^コース$/);
+  const showShot = (S.castHead || []).indexOf(CAST_SHOT) >= 0 || canCastShot();
   const ul = el('ul', { class: 'castlist' });
   list.forEach((p) => ul.appendChild(el('li', null,
+    showShot ? castShotChip(p) : null,
     el('b', { text: p[nameCol] || '' }),
     el('span', { class: 'muted', text: [p[kCol], p[cCol], p[orgCol]].filter(Boolean).join('／') }))));
-  return el('section', { class: 'dsec' }, el('h3', { text: '人選（' + list.length + '）' }), ul,
-    el('button', { class: 'btn xs', type: 'button', onclick: () => setView('cast') }, '人選リストを開く'));
+  return el('section', { class: 'dsec' }, el('h3', { text: 'ポートレート（' + list.length + '）' }), ul,
+    el('button', { class: 'btn xs', type: 'button', onclick: () => setView('cast') }, 'ポートレートの一覧を開く'));
 }
 
 /* ===== self-check, wiring, startup ===== */

@@ -22,6 +22,14 @@ function tableObjects(rows) {
   return rows.slice(1).filter((r) => r.some((c) => String(c).trim() !== '')).map((r) => { const o = {}; h.forEach((k, i) => { if (k) o[k] = r[i] == null ? '' : String(r[i]); }); return o; });
 }
 
+/** rows of the ポートレート tab, each with _row = its 1-based sheet row (for writing 撮影状況 back) */
+function castObjects(rows) {
+  if (!rows || rows.length < 2) return [];
+  const h = rows[0].map((x) => String(x).trim());
+  return rows.map((r, i) => [r, i + 1]).slice(1).filter(([r]) => r.some((c) => String(c).trim() !== ''))
+    .map(([r, n]) => { const o = { _row: n }; h.forEach((k, i) => { if (k) o[k] = r[i] == null ? '' : String(r[i]); }); return o; });
+}
+
 /* ---- roles ---- */
 const role = () => (S.me && S.me.key) || '';
 const isStaff = () => role() === 'staff';
@@ -119,7 +127,8 @@ function applyLoad(r) {
   S.minutes = tableObjects(r.minutes);
   S.tasks = tableObjects(r.tasks);
   S.castHead = r.cast && r.cast[0] ? r.cast[0].map((x) => String(x).trim()) : [];
-  S.cast = tableObjects(r.cast);
+  S.castTab = r.castTab || '人選リスト';
+  S.cast = castObjects(r.cast);
   S.schedule = r.schedule;
   S.notices = r.notices || [];
 }
@@ -236,7 +245,7 @@ function renderProjectUI() {
   const a = $('sheetLink'); a.href = 'https://docs.google.com/spreadsheets/d/' + S.sheetId + '/edit'; a.textContent = S.sheetName || S.sheetId;
   $('shareUrl').textContent = projectUrl(S.sheetId);
   const sel = $('tabSelect'); sel.textContent = '';
-  const special = ['デザイン', '設定', 'メンバー', 'コメント', '図版', '経費', '議事録', 'タスク', '通知', '人選リスト'];
+  const special = ['デザイン', '設定', 'メンバー', 'コメント', '図版', '経費', '議事録', 'タスク', '通知', 'ポートレート', '人選リスト'];
   S.tabs.filter((t) => special.indexOf(t.title) < 0).forEach((t) => { const o = document.createElement('option'); o.value = t.title; o.textContent = t.title; sel.appendChild(o); });
   sel.value = S.tabName; sel.disabled = !isStaff();
   renderColMap();

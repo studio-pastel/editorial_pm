@@ -17,14 +17,16 @@
  * 通知メールは「通知」タブに溜め、毎日18時に、その日の分を案件ごとに1通にまとめて送ります（18時以降の出来事は翌日18時）。
  * そのために、関数 setupNotifications を一度だけ実行してください（5分おきに送信を確かめる設定を作ります）。
  */
-const VERSION = '2026-11-24a';
-const FEATURES = ['projectName', 'schedule', 'minutes', 'tasks', 'directory', 'invite', 'notices', 'designTrash', 'cast'];
+const VERSION = '2026-12-06a';
+const FEATURES = ['projectName', 'schedule', 'minutes', 'tasks', 'directory', 'invite', 'notices', 'designTrash', 'cast', 'castShot'];
 const CLIENT_ID = '89787741926-q2oegplkho4ulh38cpj9p8grkg718til.apps.googleusercontent.com';
 const ALLOWED_ORIGINS = ['https://studio-pastel.github.io'];
 const SESSION_DAYS = 30;
 const CHUNK = 4 * 1024 * 1024;                 // multiple of 256 KiB (Drive resumable upload unit)
 
-const TAB = { member: 'メンバー', comment: 'コメント', figure: '図版', expense: '経費', design: 'デザイン', setting: '設定', minute: '議事録', task: 'タスク', notice: '通知', cast: '人選リスト' };
+const TAB = { member: 'メンバー', comment: 'コメント', figure: '図版', expense: '経費', design: 'デザイン', setting: '設定', minute: '議事録', task: 'タスク', notice: '通知', cast: 'ポートレート' };
+const CAST_TABS = ['ポートレート', '人選リスト'];   // 人選リスト = the earlier name of the ポートレート tab
+const CAST_SHOT = '撮影状況', CAST_SHOT_VALUES = ['未撮影', '撮影済'];
 const HEAD = {
   member: ['メール', '名前', '役割', 'メモ'],
   comment: ['ID', 'ページ', '投稿者', '名前', '日時', '本文', '返信先', '状態'],
@@ -42,7 +44,7 @@ const ROLE_LABEL = { staff: '社内', client: 'クライアント', ext: 'チー
 const ROLE_CAN = {
   staff: 'すべての操作（設定・デザインPDF・メンバー・経費の登録を含む）',
   client: '閲覧、コメント、タスク、議事録の作成・編集、スケジュールと経費の閲覧',
-  ext: '閲覧、コメント、進捗と図版の更新、タスク'
+  ext: '閲覧、コメント、進捗・図版・ポートレートの撮影状況の更新、タスク'
 };
 const DIR = '@directory';                         // scope of the sign-in made on the entry page
 const INVITE_SUBJECT = '［【案件名】］エディトリアルPMへのご招待';
@@ -118,6 +120,7 @@ function handle_(req) {
     case 'commentState': need('comment'); return withLock_(() => commentState_(ss, me, req));
     case 'commentDelete': need('comment'); return withLock_(() => commentDelete_(ss, me, req));
     case 'figureSave': need('figure'); return withLock_(() => recordSave_(ss, me, 'figure', req));
+    case 'castShot': need('figure'); return withLock_(() => castShot_(ss, me, req));
     case 'figureDelete': need('figure'); return withLock_(() => recordDelete_(ss, 'figure', req.id));
     case 'expenseSave': need('expenseWrite'); return withLock_(() => recordSave_(ss, me, 'expense', req));
     case 'expenseDelete': need('expenseWrite'); return withLock_(() => recordDelete_(ss, 'expense', req.id));
@@ -285,7 +288,7 @@ function driveId_(s) {
 }
 function pickTab_(names, wanted) {
   if (wanted && names.indexOf(wanted) >= 0) return wanted;
-  const special = Object.keys(TAB).map((k) => TAB[k]);
+  const special = Object.keys(TAB).map((k) => TAB[k]).concat(CAST_TABS);
   return names.filter((n) => /台割/.test(n))[0] || names.filter((n) => special.indexOf(n) < 0)[0] || '';
 }
 
@@ -310,7 +313,9 @@ function load_(ss, me, req) {
   registerProject_(ss.getId());
   res.minutes = readTab_(ss, TAB.minute);
   res.tasks = readTab_(ss, TAB.task);
-  res.cast = readTab_(ss, TAB.cast);              // 人選リスト: read-only here (edited in the spreadsheet); empty when the tab does not exist
+  const castSh = castSheet_(ss);                    // ポートレート (people list): edited in the spreadsheet; only 撮影状況 is written from the app
+  res.cast = castSh ? castSh.getDataRange().getDisplayValues() : [];
+  res.castTab = castSh ? castSh.getName() : '';
   res.notices = noticesFor_(ss, me);
   if (CAN.schedule.indexOf(me.key) >= 0) {
     try { res.schedule = scheduleRead_(ss, set); } catch (e) { res.schedule = { error: 'スケジュールを読み込めませんでした：' + (e && e.message ? e.message : String(e)) }; }
@@ -443,6 +448,31 @@ function status_(ss, me, req) {
     try { enqueue_(ss, me, '進捗', label, stage + '：' + (before || '—') + ' → ' + (after || '—'), recipients_(ss, me, ['staff']), req.origin, { page: label }); } catch (e) { console.warn(e); }
   }
   return { ok: true, value: after };
+}
+
+/* ================= ポートレート ================= */
+function castSheet_(ss) { for (let i = 0; i < CAST_TABS.length; i++) { const sh = ss.getSheetByName(CAST_TABS[i]); if (sh) return sh; } return null; }
+/** set 撮影状況 of one person; the row is checked against the 氏名 the client saw */
+function castShot_(ss, me, req) {
+  const sh = castSheet_(ss);
+  if (!sh) fail_('not_found', '「ポートレート」タブが見つかりません');
+  const value = String(req.value || '');
+  if (CAST_SHOT_VALUES.indexOf(value) < 0) fail_('bad_request', '撮影状況は「未撮影」か「撮影済」です');
+  const data = sh.getDataRange().getDisplayValues(), head = (data[0] || []).map((h) => String(h).trim());
+  const nameCol = head.findIndex((h) => /^(氏名|名前)$/.test(h));
+  if (nameCol < 0) fail_('not_found', '「氏名」の列が見つかりません');
+  const name = String(req.name || '').trim();
+  let row = Math.floor(Number(req.row));                       // 1-based sheet row
+  if (!(row >= 2 && row <= data.length && String(data[row - 1][nameCol]).trim() === name)) {
+    const hits = [];
+    data.forEach((r, i) => { if (i > 0 && String(r[nameCol]).trim() === name) hits.push(i + 1); });
+    if (hits.length !== 1) fail_('stale', 'シートが更新されています。再読み込みしてからもう一度変更してください');
+    row = hits[0];
+  }
+  let col = head.indexOf(CAST_SHOT) + 1;
+  if (!col) { col = Math.max(head.length, sh.getLastColumn()) + 1; sh.getRange(1, col).setValue(CAST_SHOT); }
+  sh.getRange(row, col).setValue(value);
+  return { ok: true, row: row, value: value };
 }
 
 /* ================= comments ================= */

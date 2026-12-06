@@ -187,13 +187,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.selectOption('#tAssignee', 'me'); await p.waitForTimeout(200);
   ok(await p.locator('#taskTable .trow').count() === 1 && /撮影リスト/.test(await p.textContent('#taskTable')), '「自分」filter shows the task assigned to the client');
 
-  /* ---------- 人選 ---------- */
-  ss.sheets.push(new (ss.sheets[0].constructor)(ss, '人選リスト', [['区分', '学科', 'コース', '氏名', 'カナ', '所属・勤務先', '掲載ページ', '備考'],
-    ['在学生（学科代表）', 'AE', '架空コース', '架空 一郎', 'カクウ イチロウ', '', 'P12', ''], ['卒業生（学科代表）', 'VD', '', '架空 花子', 'カクウ ハナコ', '架空デザイン株式会社', 'P4–5', ''], ['教員', 'AE', '', '架空 先生', '', '', 'P12、P14', '']]));
+  /* ---------- ポートレート ---------- */
+  const castCells = [['区分', '学科', 'コース', '氏名', 'カナ', '所属・勤務先', '掲載ページ', '備考', '撮影状況'],
+    ['在学生（学科代表）', 'AE', '架空コース', '架空 一郎', 'カクウ イチロウ', '', 'P12', '', '未撮影'], ['卒業生（学科代表）', 'VD', '', '架空 花子', 'カクウ ハナコ', '架空デザイン株式会社', 'P4–5', '', ''], ['教員', 'AE', '', '架空 先生', '', '', 'P12、P14', '', '撮影済']];
+  ss.sheets.push(new (ss.sheets[0].constructor)(ss, 'ポートレート', castCells));
   p = await open(cClient); await p.waitForTimeout(1500);
+  ok(await p.textContent('#vt-cast') === 'ポートレート', 'tab is called ポートレート');
   await p.click('#vt-cast'); await p.waitForTimeout(300);
-  ok(await p.locator('#castTable tbody tr').count() === 3 && /カクウ イチロウ/.test(await p.textContent('#castTable')) && !(await p.locator('#castTable th', { hasText: 'カナ' }).count()), '人選 tab lists everyone (カナ shown under the name)');
-  await p.screenshot({ path: path.join(__dirname, 'out', 'w_cast.png'), fullPage: false });
+  ok(await p.locator('#castTable tbody tr').count() === 3 && /カクウ イチロウ/.test(await p.textContent('#castTable')) && !(await p.locator('#castTable th', { hasText: 'カナ' }).count()), 'ポートレート tab lists everyone (カナ shown under the name)');
+  ok(await p.locator('#castTable .pill').count() === 3 && await p.locator('#castTable .pillbtn').count() === 0 && /撮影済 1／2名/.test(await p.textContent('#castHint')), 'client sees 撮影状況 read-only, with the 撮影済 count');
+  await p.selectOption('#castShot', '未撮影'); await p.waitForTimeout(150);
+  ok(await p.locator('#castTable tbody tr').count() === 1 && /架空 一郎/.test(await p.textContent('#castTable tbody')), '撮影 filter: 未撮影');
+  await p.selectOption('#castShot', '');
   await p.selectOption('#castKind', '教員'); await p.waitForTimeout(150);
   ok(await p.locator('#castTable tbody tr').count() === 1 && await p.locator('#castTable tbody .pagelink').count() === 2, '区分 filter; 「P12、P14」 becomes two page links');
   await p.selectOption('#castKind', ''); await p.fill('#castQ', '架空デザイン'); await p.waitForTimeout(150);
@@ -201,9 +206,19 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('#castTable .pagelink'); await p.waitForTimeout(800);
   ok(await vis(p, '#view-board') && /架空 花子/.test(await p.textContent('#dBody')), 'page link (P4–5) opens the page; its detail lists the person');
   await p.evaluate(() => selectPage(12)); await p.waitForTimeout(400);
-  ok(/人選（2）/.test(await p.textContent('#dBody')), 'detail panel of P12 shows 人選（2）');
+  ok(/ポートレート（2）/.test(await p.textContent('#dBody')) && /未撮影/.test(await p.textContent('#dBody .castlist')), 'detail panel of P12 shows ポートレート（2） with 撮影状況');
+  ok(!(await p.evaluate(() => [...document.querySelectorAll('#tabSelect option')].some((o) => o.value === 'ポートレート'))), 'ポートレート is not offered as a 台割 tab');
+  p = await open(cOwner); await p.waitForTimeout(1500);
+  await p.click('#vt-cast'); await p.waitForTimeout(300);
+  await p.screenshot({ path: path.join(__dirname, 'out', 'w_cast.png'), fullPage: false });
+  await p.locator('#castTable tr', { hasText: '架空 一郎' }).locator('.pillbtn').click(); await p.waitForTimeout(1500);
+  ok(castCells[1][8] === '撮影済' && /撮影済 2／2名/.test(await p.textContent('#castHint')), 'staff flips 未撮影 → 撮影済 (written to the sheet)');
+  await p.locator('#castTable tr', { hasText: '架空 花子' }).locator('.pillbtn').click(); await p.waitForTimeout(1500);
+  ok(castCells[2][8] === '撮影済' && /撮影済 3／3名/.test(await p.textContent('#castHint')), '未入力 → 撮影済');
+  await p.evaluate(() => { setView('board'); selectPage(12); }); await p.waitForTimeout(500);
+  await p.locator('#dBody .castlist li', { hasText: '架空 先生' }).locator('.pillbtn').click(); await p.waitForTimeout(1500);
+  ok(castCells[3][8] === '未撮影' && /未撮影/.test(await p.textContent('#dBody .castlist li:has-text("架空 先生")')), 'flip from the page detail too');
   await p.locator('#dBody .castlist').screenshot({ path: path.join(__dirname, 'out', 'w_cast_detail.png') });
-  ok(!(await p.evaluate(() => [...document.querySelectorAll('#tabSelect option')].some((o) => o.value === '人選リスト'))), '人選リスト is not offered as a 台割 tab');
 
   const cExt = await mkctx('T_EXT');
   p = await open(cExt); await login(p);

@@ -25,7 +25,7 @@
     <button class="vtab" id="vt-minutes" data-view="minutes">議事録</button>
     <button class="vtab" id="vt-comments" data-view="comments">コメント<b class="badge" id="badgeComments" hidden></b></button>
     <button class="vtab" id="vt-figures" data-view="figures">図版</button>
-    <button class="vtab" id="vt-cast" data-view="cast">人選</button>
+    <button class="vtab" id="vt-cast" data-view="cast">ポートレート</button>
     <button class="vtab" id="vt-expenses" data-view="expenses" hidden>経費</button>
     <button class="vtab" id="vt-members" data-view="members" hidden>メンバー</button>
   </nav>
@@ -266,13 +266,14 @@
     </section>
   </div>
 
-  <!-- ============ 人選 ============ -->
+  <!-- ============ ポートレート ============ -->
   <div class="view" id="view-cast" hidden>
     <section class="panel">
       <div class="vhead">
-        <h2>人選リスト</h2>
+        <h2>ポートレート</h2>
         <label class="field inline"><span>区分</span><select id="castKind"></select></label>
         <label class="field inline"><span>学科</span><select id="castDept"></select></label>
+        <label class="field inline"><span>撮影</span><select id="castShot"><option value="">すべて</option><option value="未撮影">未撮影</option><option value="撮影済">撮影済</option></select></label>
         <label class="field inline"><span>検索</span><input type="search" id="castQ" placeholder="氏名・所属など"></label>
       </div>
       <p class="hint" id="castHint"></p>
@@ -297,7 +298,7 @@
   <div class="view" id="view-members" hidden>
     <section class="panel">
       <h2>メンバー</h2>
-      <p class="hint">ここに登録したGoogleアカウントだけがログインできます。社内：すべて操作できる／クライアント：閲覧・コメント・経費の閲覧／チームメンバー：閲覧・コメント・進捗と図版の更新（経費は表示されません）。招待メールは入口のURLと開き方を案内し、返信はあなたに届きます。</p>
+      <p class="hint">ここに登録したGoogleアカウントだけがログインできます。社内：すべて操作できる／クライアント：閲覧・コメント・経費の閲覧／チームメンバー：閲覧・コメント・進捗と図版とポートレートの撮影状況の更新（経費は表示されません）。招待メールは入口のURLと開き方を案内し、返信はあなたに届きます。</p>
       <div class="memadd">
         <label class="field"><span>メールアドレス（Googleアカウント）</span><input id="mEmail" type="email" autocomplete="off"></label>
         <label class="field"><span>名前</span><input id="mName" type="text" autocomplete="off"></label>
