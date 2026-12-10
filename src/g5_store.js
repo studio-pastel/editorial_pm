@@ -159,15 +159,29 @@ function getPdf(src) {
     let pdf;
     try { pdf = await pdfOpen(new Uint8Array(await blob.arrayBuffer())); }
     catch (e) { src.err = 'PDFを開けませんでした（' + (e && e.message ? e.message : e) + '）'; throw new Error(src.err); }
+    await readKinds(src, pdf);
     src.pdf = pdf; src.numPages = pdf.numPages; src.err = '';
     return pdf;
   })();
   pdfLoads.set(src.id, p);
-  p.then(() => { renderDesignListSoon(); }, () => { pdfLoads.delete(src.id); renderDesignListSoon(); S.assign.forEach((a, k) => { if (a.src === src.id) refreshTile(k); }); });
+  p.then(() => { if (src.kinds && src.kinds.indexOf('spread') >= 0) recomputeSoon(); renderDesignListSoon(); }, () => { pdfLoads.delete(src.id); renderDesignListSoon(); S.assign.forEach((a, k) => { if (a.src === src.id) refreshTile(k); }); });
   return p;
 }
+/** 'spread' for a PDF page about twice as wide as the trim (a 見開き page), else 'single' */
+function pageKind(w, h) { return w / h > (S.set.w / S.set.h) * 1.5 ? 'spread' : 'single'; }
+async function readKinds(src, pdf) {
+  if (src.kinds && src.kinds.length === pdf.numPages) return src.kinds;
+  const kinds = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const v = (await pdf.getPage(i)).getViewport({ scale: 1 });
+    kinds.push(pageKind(v.width, v.height));
+  }
+  src.kinds = kinds;
+  return kinds;
+}
+const kindOfSrc = (id, p) => { const s = S.sources.get(id); return s && s.kinds ? s.kinds[p - 1] || null : null; };
 function retrySource(src) {
-  src.err = ''; src.blob = null; src.pdf = null; src.pdfFF = null; src.fontMode = null;
+  src.err = ''; src.blob = null; src.pdf = null; src.pdfFF = null; src.fontMode = null; src.kinds = null;
   blobLoads.delete(src.id); pdfLoads.delete(src.id);
   S.assign.forEach((a, k) => { if (a.src === src.id) { dropThumb(k); texDrop(k); makeThumb(k); } });
   renderDesignListSoon(); if (V.ok) invalidate();
@@ -189,6 +203,14 @@ function regionFor(nw, nh, half, pt) {
     if (bx > -0.8 && by > -0.8 && bx < 30 && by < 30 && Math.abs(bx - by) < 2) {
       const k = 72 / 25.4, x = Math.max(0, bx) * k, y = Math.max(0, by) * k;
       return { x, y, w: Math.min(nw - 2 * x, W * k), h: Math.min(nh - 2 * y, H * k) };
+    }
+  }
+  if (pt && half) {
+    // a 見開き PDF page: two trims side by side (plus an even margin for bleed or crop marks); cut to the trims, then take one half
+    const wmm = nw * 25.4 / 72, hmm = nh * 25.4 / 72, bx = (wmm - 2 * W) / 2, by = (hmm - H) / 2;
+    if (bx > -0.8 && by > -0.8 && bx < 30 && by < 30 && Math.abs(bx - by) < 2) {
+      const k = 72 / 25.4, x = Math.max(0, bx) * k, y = Math.max(0, by) * k, hw = Math.min((nw - 2 * x) / 2, W * k);
+      return { x: half === 'L' ? x : x + hw, y, w: hw, h: Math.min(nh - 2 * y, H * k) };
     }
   }
   const b = Math.max(0, S.set.bleed || 0);
@@ -284,7 +306,7 @@ function makeThumb(k) {
 /* ---- assignments come from the 「デザイン」 tab ---- */
 function applyAssignments(next) {
   const changed = new Set();
-  S.assign.forEach((v, k) => { const n = next.get(k); if (!n || n.src !== v.src || n.page !== v.page) changed.add(k); });
+  S.assign.forEach((v, k) => { const n = next.get(k); if (!n || n.src !== v.src || n.page !== v.page || n.half !== v.half) changed.add(k); });
   next.forEach((v, k) => { if (!S.assign.has(k)) changed.add(k); });
   S.assign = next;
   changed.forEach((k) => { dropThumb(k); texDrop(k); makeThumb(k); refreshTile(k); });

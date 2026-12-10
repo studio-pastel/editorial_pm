@@ -296,17 +296,39 @@ function parseDesignRows(rows) {
   });
   return list;
 }
-/** later rows win on overlap. pageCount(id) -> number|null used when 終了 is blank */
-function computeAssignments(designs, N, pageCount, autos) {
-  const assign = new Map(), order = orderKeys(Math.max(N, 2));
+/** Where PDF pages from..to land when pasted from key `start`.
+ *  A single page takes one book page. A 見開き page (kindOf(p) === 'spread') takes both pages of the spread that holds
+ *  the current key: its left half goes on the left page and its right half on the right page (whatever the binding).
+ *  Returns the placements and the key where the next page would go (null past the end). */
+function placeRun(start, from, to, kindOf, N, binding) {
+  const order = orderKeys(Math.max(N, 2)), out = [];
+  const at = (k) => order.findIndex((x) => String(x) === String(k));
+  let i = at(start);
+  if (i < 0) return { out, next: null };
+  for (let p = from; p <= to && i < order.length; p++) {
+    if (kindOf && kindOf(p) === 'spread') {
+      const sk = spreadKeys(spreadOfKey(order[i], N), N, binding === 'R' ? 'R' : 'L');
+      let last = i;
+      [['L', sk.left], ['R', sk.right]].forEach(([half, k]) => {
+        if (k === null || k === undefined) return;
+        out.push({ key: k, page: p, half });
+        last = Math.max(last, at(k));
+      });
+      i = last + 1;
+    } else { out.push({ key: order[i], page: p, half: null }); i++; }
+  }
+  return { out, next: i < order.length ? order[i] : null };
+}
+/** later rows win on overlap. pageCount(id) -> number|null used when 終了 is blank; kindOf(id, page) -> 'spread'|'single'|null */
+function computeAssignments(designs, N, pageCount, autos, kindOf, binding) {
+  const assign = new Map();
   designs.forEach((d) => {
     let to = d.to;
     if (!to) { const pc = pageCount(d.id); to = pc || d.from; }
     if (to < d.from) return;
     if (d.start === 'S') { assign.set('S', { src: d.id, page: d.from, half: null }); return; }
-    let i = order.findIndex((k) => String(k) === String(d.start));
-    if (i < 0) return;
-    for (let p = d.from; p <= to && i < order.length; p++, i++) assign.set(String(order[i]), { src: d.id, page: p, half: null, row: d.row });
+    placeRun(d.start, d.from, to, kindOf ? (p) => kindOf(d.id, p) : null, N, binding).out
+      .forEach((x) => assign.set(String(x.key), { src: d.id, page: x.page, half: x.half, row: d.row }));
   });
   // PDFs that sit in the design folder but have no row: name order, into the free body pages from P1
   let cur = 1;
@@ -316,8 +338,14 @@ function computeAssignments(designs, N, pageCount, autos) {
     for (let p = 1; p <= n; p++) {
       while (cur <= N && assign.has(String(cur))) cur++;
       if (cur > N) return;
-      assign.set(String(cur), { src: f.id, page: p, half: null, auto: true });
-      cur++;
+      if (kindOf && kindOf(f.id, p) === 'spread') {
+        const r = placeRun(cur, p, p, () => 'spread', N, binding);
+        r.out.forEach((x) => { if (!assign.has(String(x.key))) assign.set(String(x.key), { src: f.id, page: p, half: x.half, auto: true }); });
+        cur = typeof r.next === 'number' ? r.next : N + 1;
+      } else {
+        assign.set(String(cur), { src: f.id, page: p, half: null, auto: true });
+        cur++;
+      }
     }
   });
   return assign;
@@ -325,5 +353,5 @@ function computeAssignments(designs, N, pageCount, autos) {
 function naturalSort(list) { return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja', { numeric: true, sensitivity: 'base' })); }
 
 if (typeof module !== 'undefined') {
-  module.exports = { DESIGN_HEADER, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, computeAssignments, naturalSort };
+  module.exports = { DESIGN_HEADER, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, placeRun, computeAssignments, naturalSort };
 }

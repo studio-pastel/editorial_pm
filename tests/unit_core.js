@@ -22,4 +22,19 @@ assert.deepStrictEqual([...as].map(([k,v])=>k+':'+v.src[0]+v.page).join(' '), '1
 // later row overrides
 const des2 = c.parseDesignRows([['AAAAAAAAAAAAAAAAAAAAAA','a','1','4','1'],['DDDDDDDDDDDDDDDDDDDDDD','d','1','1','3']]);
 assert.strictEqual(c.computeAssignments(des2, 8, ()=>null).get('3').src[0], 'D');
+// 見開き pages take both pages of a spread: left half → left page (any binding)
+const sp = (p) => (p === 2 || p === 3) ? 'spread' : 'single';
+let pr = c.placeRun(1, 1, 3, sp, 16, 'L');
+assert.strictEqual(pr.out.map((x) => x.key + (x.half || '') + '@' + x.page).join(' '), '1@1 2L@2 3R@2 4L@3 5R@3'); assert.strictEqual(pr.next, 6);
+pr = c.placeRun(1, 1, 3, sp, 16, 'R');
+assert.strictEqual(pr.out.map((x) => x.key + (x.half || '') + '@' + x.page).join(' '), '1@1 3L@2 2R@2 5L@3 4R@3'); assert.strictEqual(pr.next, 6);
+pr = c.placeRun(13, 1, 1, () => 'spread', 16, 'L');   // started on a right page: the spread that holds it
+assert.strictEqual(pr.out.map((x) => x.key + x.half).join(' '), '12L 13R'); assert.strictEqual(pr.next, 14);
+pr = c.placeRun(16, 1, 1, () => 'spread', 16, 'L');   // last body page + 表3
+assert.strictEqual(pr.out.map((x) => x.key + x.half).join(' '), '16L IBR');
+const des3 = c.parseDesignRows([['EEEEEEEEEEEEEEEEEEEEEE','e','1','3','1']]);
+const as3 = c.computeAssignments(des3, 8, () => 3, [], (id, p) => sp(p), 'L');
+assert.deepStrictEqual([...as3].map(([k, v]) => k + ':' + v.page + (v.half || '')).join(' '), '1:1 2:2L 3:2R 4:3L 5:3R');
+const as4 = c.computeAssignments([], 8, () => 3, [{ id: 'FFFFFFFFFFFFFFFFFFFFFF', name: 'f' }], (id, p) => sp(p), 'L');
+assert.deepStrictEqual([...as4].map(([k, v]) => k + ':' + v.page + (v.half || '')).join(' '), '1:1 2:2L 3:2R 4:3L 5:3R');
 console.log('g3 ok');

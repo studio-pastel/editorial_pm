@@ -166,6 +166,21 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.setInputFiles('#designFile', path.join(__dirname, 'fixtures', 'test6.pdf')); await p.waitForTimeout(6000);
   ok(ss.getSheetByName('デザイン') && ss.getSheetByName('デザイン').cells[1] && ss.getSheetByName('デザイン').cells[1][4] === '表1', 'upload via relay recorded in デザイン: ' + await p.textContent('#designMsg'));
   ok(await p.evaluate(() => S.assign.get('F') && !S.assign.get('F').src.startsWith('PDF')), 'uploaded PDF placed on 表1');
+  // a PDF with 見開き pages (one with 3mm bleed, one exact): each spread page is split onto the two pages of a spread
+  await p.fill('#upStart', '1');
+  await p.setInputFiles('#designFile', path.join(__dirname, 'fixtures', 'spread.pdf')); await p.waitForTimeout(6000);
+  const spr = await p.evaluate(() => ['1', '2', '3', '4', '5'].map((k) => { const a = S.assign.get(k); return a ? k + ':' + a.page + (a.half || '') : k + ':-'; }).join(' '));
+  ok(spr === '1:1 2:2L 3:2R 4:3L 5:3R', 'spread pages split L/R onto 2-3 and 4-5: ' + spr);
+  ok(/見開き/.test(await p.textContent('#designMsg')) && /見開き/.test(await p.textContent('#designList')), 'message and list mention 見開き');
+  const px = await p.evaluate(async () => {
+    const col = async (k) => { const cv = await queueRender(() => renderAssigned(S.assign.get(k), 120), true); const g = cv.getContext('2d'); const pick = (x, y) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3); return [pick(4, 8), pick(60, 85), pick(cv.width - 4, cv.height - 8)]; };
+    return { l: await col('2'), r: await col('3'), g: await col('4'), y: await col('5') };
+  });
+  const is = (c, rgb) => c.every((v, i) => Math.abs(v - rgb[i]) < 40);
+  ok(px.l.every((c) => is(c, [255, 0, 0])) && px.r.every((c) => is(c, [0, 0, 255])), 'bleed spread: left page all red, right page all blue (cut at the trim, no spill): ' + JSON.stringify([px.l, px.r]));
+  ok(px.g.every((c) => is(c, [0, 153, 0])) && px.y.every((c) => is(c, [255, 230, 0])), 'exact spread: left green, right yellow: ' + JSON.stringify([px.g, px.y]));
+  await p.click('.tile[data-k="3"]'); await p.waitForTimeout(400);
+  ok(/見開きの右側/.test(await p.textContent('#dBody')), 'page detail says 見開きの右側');
 
   /* ---------- client ---------- */
   const cClient = await mkctx('T_CLIENT');

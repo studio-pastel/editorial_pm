@@ -642,12 +642,12 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
       <button class="btn icon xs pclose" data-close="panelDesign" aria-label="閉じる" title="閉じる"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <h2>デザインPDF</h2>
       <div class="edonly">
-        <div class="drop" id="dropZone">片ページのPDFをここへドラッグ、または<button class="btn sm" id="btnPick" style="margin-left:6px">ファイルを選ぶ</button>
+        <div class="drop" id="dropZone">PDF（片ページ・見開きどちらも可）をここへドラッグ、または<button class="btn sm" id="btnPick" style="margin-left:6px">ファイルを選ぶ</button>
           <input id="designFile" type="file" accept="application/pdf" multiple hidden>
         </div>
         <div class="row" style="margin-top:8px">
           <label class="field" style="flex:0 1 260px"><span>これからアップロードするPDFを貼り始めるページ（1／表1／表2／表3／表4／背）</span><input id="upStart" type="text" value="1" autocomplete="off"></label>
-          <p class="hint" style="flex:1 1 300px;margin:0">ドライブのデザインフォルダに保存し、「デザイン」タブに記録します。台割のページ枠に直接ドロップすると、そのページから貼ります。複数のPDFは選んだ順に続けて貼ります。</p>
+          <p class="hint" style="flex:1 1 300px;margin:0">ドライブのデザインフォルダに保存し、「デザイン」タブに記録します。台割のページ枠に直接ドロップすると、そのページから貼ります。複数のPDFは選んだ順に続けて貼ります。見開きのページ（仕上がりの約2倍の幅）は自動で見分け、左右のページに分けて貼ります。</p>
         </div>
         <div class="progress" id="upProg" hidden><i id="upBar"></i></div>
       </div>
@@ -1150,17 +1150,39 @@ function parseDesignRows(rows) {
   });
   return list;
 }
-/** later rows win on overlap. pageCount(id) -> number|null used when 終了 is blank */
-function computeAssignments(designs, N, pageCount, autos) {
-  const assign = new Map(), order = orderKeys(Math.max(N, 2));
+/** Where PDF pages from..to land when pasted from key `start`.
+ *  A single page takes one book page. A 見開き page (kindOf(p) === 'spread') takes both pages of the spread that holds
+ *  the current key: its left half goes on the left page and its right half on the right page (whatever the binding).
+ *  Returns the placements and the key where the next page would go (null past the end). */
+function placeRun(start, from, to, kindOf, N, binding) {
+  const order = orderKeys(Math.max(N, 2)), out = [];
+  const at = (k) => order.findIndex((x) => String(x) === String(k));
+  let i = at(start);
+  if (i < 0) return { out, next: null };
+  for (let p = from; p <= to && i < order.length; p++) {
+    if (kindOf && kindOf(p) === 'spread') {
+      const sk = spreadKeys(spreadOfKey(order[i], N), N, binding === 'R' ? 'R' : 'L');
+      let last = i;
+      [['L', sk.left], ['R', sk.right]].forEach(([half, k]) => {
+        if (k === null || k === undefined) return;
+        out.push({ key: k, page: p, half });
+        last = Math.max(last, at(k));
+      });
+      i = last + 1;
+    } else { out.push({ key: order[i], page: p, half: null }); i++; }
+  }
+  return { out, next: i < order.length ? order[i] : null };
+}
+/** later rows win on overlap. pageCount(id) -> number|null used when 終了 is blank; kindOf(id, page) -> 'spread'|'single'|null */
+function computeAssignments(designs, N, pageCount, autos, kindOf, binding) {
+  const assign = new Map();
   designs.forEach((d) => {
     let to = d.to;
     if (!to) { const pc = pageCount(d.id); to = pc || d.from; }
     if (to < d.from) return;
     if (d.start === 'S') { assign.set('S', { src: d.id, page: d.from, half: null }); return; }
-    let i = order.findIndex((k) => String(k) === String(d.start));
-    if (i < 0) return;
-    for (let p = d.from; p <= to && i < order.length; p++, i++) assign.set(String(order[i]), { src: d.id, page: p, half: null, row: d.row });
+    placeRun(d.start, d.from, to, kindOf ? (p) => kindOf(d.id, p) : null, N, binding).out
+      .forEach((x) => assign.set(String(x.key), { src: d.id, page: x.page, half: x.half, row: d.row }));
   });
   // PDFs that sit in the design folder but have no row: name order, into the free body pages from P1
   let cur = 1;
@@ -1170,8 +1192,14 @@ function computeAssignments(designs, N, pageCount, autos) {
     for (let p = 1; p <= n; p++) {
       while (cur <= N && assign.has(String(cur))) cur++;
       if (cur > N) return;
-      assign.set(String(cur), { src: f.id, page: p, half: null, auto: true });
-      cur++;
+      if (kindOf && kindOf(f.id, p) === 'spread') {
+        const r = placeRun(cur, p, p, () => 'spread', N, binding);
+        r.out.forEach((x) => { if (!assign.has(String(x.key))) assign.set(String(x.key), { src: f.id, page: p, half: x.half, auto: true }); });
+        cur = typeof r.next === 'number' ? r.next : N + 1;
+      } else {
+        assign.set(String(cur), { src: f.id, page: p, half: null, auto: true });
+        cur++;
+      }
     }
   });
   return assign;
@@ -1179,7 +1207,7 @@ function computeAssignments(designs, N, pageCount, autos) {
 function naturalSort(list) { return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja', { numeric: true, sensitivity: 'base' })); }
 
 if (false) {
-  module.exports = { DESIGN_HEADER, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, computeAssignments, naturalSort };
+  module.exports = { DESIGN_HEADER, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, placeRun, computeAssignments, naturalSort };
 }
 
 /* ===== relay: every read and write goes through the Apps Script relay; sign-in = Google ID token ===== */
@@ -1487,15 +1515,29 @@ function getPdf(src) {
     let pdf;
     try { pdf = await pdfOpen(new Uint8Array(await blob.arrayBuffer())); }
     catch (e) { src.err = 'PDFを開けませんでした（' + (e && e.message ? e.message : e) + '）'; throw new Error(src.err); }
+    await readKinds(src, pdf);
     src.pdf = pdf; src.numPages = pdf.numPages; src.err = '';
     return pdf;
   })();
   pdfLoads.set(src.id, p);
-  p.then(() => { renderDesignListSoon(); }, () => { pdfLoads.delete(src.id); renderDesignListSoon(); S.assign.forEach((a, k) => { if (a.src === src.id) refreshTile(k); }); });
+  p.then(() => { if (src.kinds && src.kinds.indexOf('spread') >= 0) recomputeSoon(); renderDesignListSoon(); }, () => { pdfLoads.delete(src.id); renderDesignListSoon(); S.assign.forEach((a, k) => { if (a.src === src.id) refreshTile(k); }); });
   return p;
 }
+/** 'spread' for a PDF page about twice as wide as the trim (a 見開き page), else 'single' */
+function pageKind(w, h) { return w / h > (S.set.w / S.set.h) * 1.5 ? 'spread' : 'single'; }
+async function readKinds(src, pdf) {
+  if (src.kinds && src.kinds.length === pdf.numPages) return src.kinds;
+  const kinds = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const v = (await pdf.getPage(i)).getViewport({ scale: 1 });
+    kinds.push(pageKind(v.width, v.height));
+  }
+  src.kinds = kinds;
+  return kinds;
+}
+const kindOfSrc = (id, p) => { const s = S.sources.get(id); return s && s.kinds ? s.kinds[p - 1] || null : null; };
 function retrySource(src) {
-  src.err = ''; src.blob = null; src.pdf = null; src.pdfFF = null; src.fontMode = null;
+  src.err = ''; src.blob = null; src.pdf = null; src.pdfFF = null; src.fontMode = null; src.kinds = null;
   blobLoads.delete(src.id); pdfLoads.delete(src.id);
   S.assign.forEach((a, k) => { if (a.src === src.id) { dropThumb(k); texDrop(k); makeThumb(k); } });
   renderDesignListSoon(); if (V.ok) invalidate();
@@ -1517,6 +1559,14 @@ function regionFor(nw, nh, half, pt) {
     if (bx > -0.8 && by > -0.8 && bx < 30 && by < 30 && Math.abs(bx - by) < 2) {
       const k = 72 / 25.4, x = Math.max(0, bx) * k, y = Math.max(0, by) * k;
       return { x, y, w: Math.min(nw - 2 * x, W * k), h: Math.min(nh - 2 * y, H * k) };
+    }
+  }
+  if (pt && half) {
+    // a 見開き PDF page: two trims side by side (plus an even margin for bleed or crop marks); cut to the trims, then take one half
+    const wmm = nw * 25.4 / 72, hmm = nh * 25.4 / 72, bx = (wmm - 2 * W) / 2, by = (hmm - H) / 2;
+    if (bx > -0.8 && by > -0.8 && bx < 30 && by < 30 && Math.abs(bx - by) < 2) {
+      const k = 72 / 25.4, x = Math.max(0, bx) * k, y = Math.max(0, by) * k, hw = Math.min((nw - 2 * x) / 2, W * k);
+      return { x: half === 'L' ? x : x + hw, y, w: hw, h: Math.min(nh - 2 * y, H * k) };
     }
   }
   const b = Math.max(0, S.set.bleed || 0);
@@ -1612,7 +1662,7 @@ function makeThumb(k) {
 /* ---- assignments come from the 「デザイン」 tab ---- */
 function applyAssignments(next) {
   const changed = new Set();
-  S.assign.forEach((v, k) => { const n = next.get(k); if (!n || n.src !== v.src || n.page !== v.page) changed.add(k); });
+  S.assign.forEach((v, k) => { const n = next.get(k); if (!n || n.src !== v.src || n.page !== v.page || n.half !== v.half) changed.add(k); });
   next.forEach((v, k) => { if (!S.assign.has(k)) changed.add(k); });
   S.assign = next;
   changed.forEach((k) => { dropThumb(k); texDrop(k); makeThumb(k); refreshTile(k); });
@@ -2354,8 +2404,10 @@ function showNotMember(msg) {
 }
 const reloadDesigns = () => loadProject();
 const autoFiles = () => S.folderFiles.filter((f) => !S.designs.some((d) => d.id === f.id));
+let recomputeTimer = 0;
+function recomputeSoon() { clearTimeout(recomputeTimer); recomputeTimer = setTimeout(recompute, 60); }
 function recompute() {
-  const next = computeAssignments(S.designs, NS(), (id) => { const s = S.sources.get(id); return (s && s.numPages) || null; }, autoFiles());
+  const next = computeAssignments(S.designs, NS(), (id) => { const s = S.sources.get(id); return (s && s.numPages) || null; }, autoFiles(), kindOfSrc, S.set.binding);
   applyAssignments(next);
   renderStats(); renderDesignListSoon();
   if (V.ok) invalidate();
@@ -2586,6 +2638,7 @@ function renderDesignList() {
       m.textContent = 'PDF p' + d.from + '〜' + (d.to || (src.numPages || '末尾')) + ' → ' + keyLabel(d.start) + 'から';
       li.appendChild(m);
     }
+    if (src.kinds && src.kinds.indexOf('spread') >= 0) { const sp = document.createElement('span'); sp.className = 'meta spreadtag'; sp.textContent = '見開き'; sp.title = '見開きのページは左右に分けて貼っています'; li.appendChild(sp); }
     srcStatus(li, src);
     ul.appendChild(li);
   });
@@ -2604,6 +2657,7 @@ function renderDesignList() {
       li.appendChild(pin);
       if (hasFeature('designTrash')) li.appendChild(trashButton(f.id, f.name));
     }
+    if (src.kinds && src.kinds.indexOf('spread') >= 0) { const sp = document.createElement('span'); sp.className = 'meta spreadtag'; sp.textContent = '見開き'; sp.title = '見開きのページは左右に分けて貼っています'; li.appendChild(sp); }
     srcStatus(li, src);
     ul.appendChild(li);
   });
@@ -2668,6 +2722,7 @@ async function uploadFiles(files, startKey) {
   let cursor = startKey !== undefined && startKey !== null ? startKey : parseKeyText($('upStart').value);
   if (cursor === null) cursor = 1;
   const first = cursor, rows = [], notes = [];
+  let spreads = 0;
   uploading = true; $('upProg').hidden = false; $('upBar').style.width = '0%';
   try {
     for (let i = 0; i < pdfs.length; i++) {
@@ -2675,11 +2730,12 @@ async function uploadFiles(files, startKey) {
       if (cursor === null) { notes.push(f.name + 'は台割の末尾を超えるため登録しませんでした'); continue; }
       setMsg('designMsg', 'アップロード中（' + (i + 1) + '／' + pdfs.length + '）：' + f.name);
       const pdf = await pdfOpen(new Uint8Array(await f.arrayBuffer()));
-      const n = pdf.numPages;
+      const n = pdf.numPages, probe = {}, kinds = await readKinds(probe, pdf);
       const up = await relayUpload(f, 'design', (p) => { $('upBar').style.width = Math.round(((i + p) / pdfs.length) * 100) + '%'; });
-      const s = srcFor(up.id, f.name); s.blob = f; s.pdf = pdf; s.numPages = n; s.err = '';
+      const s = srcFor(up.id, f.name); s.blob = f; s.pdf = pdf; s.numPages = n; s.kinds = kinds; s.err = '';
       rows.push([fileUrl(up.id), f.name, 1, n, startFieldText(cursor)]);
-      cursor = cursor === 'S' ? null : nextKeyAfter(cursor, n);
+      if (kinds.indexOf('spread') >= 0) spreads++;
+      cursor = cursor === 'S' ? null : placeRun(cursor, 1, n, (p) => kinds[p - 1], NS(), S.set.binding).next;
     }
     if (rows.length) await relay('designAppend', { rows });
     $('upBar').style.width = '100%';
@@ -2687,7 +2743,7 @@ async function uploadFiles(files, startKey) {
     if (cursor !== null && startKey === undefined) $('upStart').value = startFieldText(cursor);
     const tail = (skipped ? ' PDF以外の' + skipped + 'ファイルは除外しました。' : '') + (notes.length ? ' ' + notes.join(' ／ ') : '') +
       (big.length ? ' ⚠ ' + big.map((f) => f.name + '（' + mb(f.size) + '）').join('、') + 'は大きいため、ほかの人の画面では表示に時間がかかります。確認用には軽くしたPDFをおすすめします。' : '');
-    setMsg('designMsg', rows.length + '件を登録し、' + keyLabel(first) + 'から貼りました。' + (cursor !== null ? ' 次の貼り始め：' + startFieldText(cursor) : '') + tail, notes.length ? 'err' : 'ok');
+    setMsg('designMsg', rows.length + '件を登録し、' + keyLabel(first) + 'から貼りました。' + (spreads ? '（見開きのページは左右に分けて貼りました）' : '') + (cursor !== null ? ' 次の貼り始め：' + startFieldText(cursor) : '') + tail, notes.length ? 'err' : 'ok');
     if (rows.length) goToKey(first);
   } catch (e) {
     setMsg('designMsg', e.message + (rows.length ? '（' + rows.length + '件はドライブに保存済み・シート未記録）' : ''), 'err');
@@ -2906,7 +2962,7 @@ function renderDetail() {
   const a = S.assign.get(kstr(k));
   const src = a && S.sources.get(a.src);
   body.appendChild(el('section', { class: 'dsec' }, el('h3', { text: 'デザイン' }),
-    a ? el('p', null, (src && src.name ? src.name : 'PDF') + ' の ' + a.page + 'ページ目', ' ', el('button', { class: 'btn sm', onclick: () => { setView('board'); goToKey(k); } }, '3Dで見る')) : el('p', { class: 'muted', text: 'まだPDFが貼られていません' })));
+    a ? el('p', null, (src && src.name ? src.name : 'PDF') + ' の ' + a.page + 'ページ目' + (a.half ? (a.half === 'L' ? '（見開きの左側）' : '（見開きの右側）') : ''), ' ', el('button', { class: 'btn sm', onclick: () => { setView('board'); goToKey(k); } }, '3Dで見る')) : el('p', { class: 'muted', text: 'まだPDFが貼られていません' })));
   // ポートレート（このページの人）
   const cs = castSection(k); if (cs) body.appendChild(cs);
   // コメント

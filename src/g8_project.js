@@ -145,8 +145,10 @@ function showNotMember(msg) {
 }
 const reloadDesigns = () => loadProject();
 const autoFiles = () => S.folderFiles.filter((f) => !S.designs.some((d) => d.id === f.id));
+let recomputeTimer = 0;
+function recomputeSoon() { clearTimeout(recomputeTimer); recomputeTimer = setTimeout(recompute, 60); }
 function recompute() {
-  const next = computeAssignments(S.designs, NS(), (id) => { const s = S.sources.get(id); return (s && s.numPages) || null; }, autoFiles());
+  const next = computeAssignments(S.designs, NS(), (id) => { const s = S.sources.get(id); return (s && s.numPages) || null; }, autoFiles(), kindOfSrc, S.set.binding);
   applyAssignments(next);
   renderStats(); renderDesignListSoon();
   if (V.ok) invalidate();
@@ -377,6 +379,7 @@ function renderDesignList() {
       m.textContent = 'PDF p' + d.from + '〜' + (d.to || (src.numPages || '末尾')) + ' → ' + keyLabel(d.start) + 'から';
       li.appendChild(m);
     }
+    if (src.kinds && src.kinds.indexOf('spread') >= 0) { const sp = document.createElement('span'); sp.className = 'meta spreadtag'; sp.textContent = '見開き'; sp.title = '見開きのページは左右に分けて貼っています'; li.appendChild(sp); }
     srcStatus(li, src);
     ul.appendChild(li);
   });
@@ -395,6 +398,7 @@ function renderDesignList() {
       li.appendChild(pin);
       if (hasFeature('designTrash')) li.appendChild(trashButton(f.id, f.name));
     }
+    if (src.kinds && src.kinds.indexOf('spread') >= 0) { const sp = document.createElement('span'); sp.className = 'meta spreadtag'; sp.textContent = '見開き'; sp.title = '見開きのページは左右に分けて貼っています'; li.appendChild(sp); }
     srcStatus(li, src);
     ul.appendChild(li);
   });
@@ -459,6 +463,7 @@ async function uploadFiles(files, startKey) {
   let cursor = startKey !== undefined && startKey !== null ? startKey : parseKeyText($('upStart').value);
   if (cursor === null) cursor = 1;
   const first = cursor, rows = [], notes = [];
+  let spreads = 0;
   uploading = true; $('upProg').hidden = false; $('upBar').style.width = '0%';
   try {
     for (let i = 0; i < pdfs.length; i++) {
@@ -466,11 +471,12 @@ async function uploadFiles(files, startKey) {
       if (cursor === null) { notes.push(f.name + 'は台割の末尾を超えるため登録しませんでした'); continue; }
       setMsg('designMsg', 'アップロード中（' + (i + 1) + '／' + pdfs.length + '）：' + f.name);
       const pdf = await pdfOpen(new Uint8Array(await f.arrayBuffer()));
-      const n = pdf.numPages;
+      const n = pdf.numPages, probe = {}, kinds = await readKinds(probe, pdf);
       const up = await relayUpload(f, 'design', (p) => { $('upBar').style.width = Math.round(((i + p) / pdfs.length) * 100) + '%'; });
-      const s = srcFor(up.id, f.name); s.blob = f; s.pdf = pdf; s.numPages = n; s.err = '';
+      const s = srcFor(up.id, f.name); s.blob = f; s.pdf = pdf; s.numPages = n; s.kinds = kinds; s.err = '';
       rows.push([fileUrl(up.id), f.name, 1, n, startFieldText(cursor)]);
-      cursor = cursor === 'S' ? null : nextKeyAfter(cursor, n);
+      if (kinds.indexOf('spread') >= 0) spreads++;
+      cursor = cursor === 'S' ? null : placeRun(cursor, 1, n, (p) => kinds[p - 1], NS(), S.set.binding).next;
     }
     if (rows.length) await relay('designAppend', { rows });
     $('upBar').style.width = '100%';
@@ -478,7 +484,7 @@ async function uploadFiles(files, startKey) {
     if (cursor !== null && startKey === undefined) $('upStart').value = startFieldText(cursor);
     const tail = (skipped ? ' PDF以外の' + skipped + 'ファイルは除外しました。' : '') + (notes.length ? ' ' + notes.join(' ／ ') : '') +
       (big.length ? ' ⚠ ' + big.map((f) => f.name + '（' + mb(f.size) + '）').join('、') + 'は大きいため、ほかの人の画面では表示に時間がかかります。確認用には軽くしたPDFをおすすめします。' : '');
-    setMsg('designMsg', rows.length + '件を登録し、' + keyLabel(first) + 'から貼りました。' + (cursor !== null ? ' 次の貼り始め：' + startFieldText(cursor) : '') + tail, notes.length ? 'err' : 'ok');
+    setMsg('designMsg', rows.length + '件を登録し、' + keyLabel(first) + 'から貼りました。' + (spreads ? '（見開きのページは左右に分けて貼りました）' : '') + (cursor !== null ? ' 次の貼り始め：' + startFieldText(cursor) : '') + tail, notes.length ? 'err' : 'ok');
     if (rows.length) goToKey(first);
   } catch (e) {
     setMsg('designMsg', e.message + (rows.length ? '（' + rows.length + '件はドライブに保存済み・シート未記録）' : ''), 'err');

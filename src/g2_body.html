@@ -114,12 +114,12 @@
       <button class="btn icon xs pclose" data-close="panelDesign" aria-label="閉じる" title="閉じる"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <h2>デザインPDF</h2>
       <div class="edonly">
-        <div class="drop" id="dropZone">片ページのPDFをここへドラッグ、または<button class="btn sm" id="btnPick" style="margin-left:6px">ファイルを選ぶ</button>
+        <div class="drop" id="dropZone">PDF（片ページ・見開きどちらも可）をここへドラッグ、または<button class="btn sm" id="btnPick" style="margin-left:6px">ファイルを選ぶ</button>
           <input id="designFile" type="file" accept="application/pdf" multiple hidden>
         </div>
         <div class="row" style="margin-top:8px">
           <label class="field" style="flex:0 1 260px"><span>これからアップロードするPDFを貼り始めるページ（1／表1／表2／表3／表4／背）</span><input id="upStart" type="text" value="1" autocomplete="off"></label>
-          <p class="hint" style="flex:1 1 300px;margin:0">ドライブのデザインフォルダに保存し、「デザイン」タブに記録します。台割のページ枠に直接ドロップすると、そのページから貼ります。複数のPDFは選んだ順に続けて貼ります。</p>
+          <p class="hint" style="flex:1 1 300px;margin:0">ドライブのデザインフォルダに保存し、「デザイン」タブに記録します。台割のページ枠に直接ドロップすると、そのページから貼ります。複数のPDFは選んだ順に続けて貼ります。見開きのページ（仕上がりの約2倍の幅）は自動で見分け、左右のページに分けて貼ります。</p>
         </div>
         <div class="progress" id="upProg" hidden><i id="upBar"></i></div>
       </div>

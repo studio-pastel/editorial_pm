@@ -208,7 +208,7 @@ function renderDetail() {
   const a = S.assign.get(kstr(k));
   const src = a && S.sources.get(a.src);
   body.appendChild(el('section', { class: 'dsec' }, el('h3', { text: 'デザイン' }),
-    a ? el('p', null, (src && src.name ? src.name : 'PDF') + ' の ' + a.page + 'ページ目', ' ', el('button', { class: 'btn sm', onclick: () => { setView('board'); goToKey(k); } }, '3Dで見る')) : el('p', { class: 'muted', text: 'まだPDFが貼られていません' })));
+    a ? el('p', null, (src && src.name ? src.name : 'PDF') + ' の ' + a.page + 'ページ目' + (a.half ? (a.half === 'L' ? '（見開きの左側）' : '（見開きの右側）') : ''), ' ', el('button', { class: 'btn sm', onclick: () => { setView('board'); goToKey(k); } }, '3Dで見る')) : el('p', { class: 'muted', text: 'まだPDFが貼られていません' })));
   // ポートレート（このページの人）
   const cs = castSection(k); if (cs) body.appendChild(cs);
   // コメント
