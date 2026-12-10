@@ -237,7 +237,7 @@ function renderTasks() {
   [['all', 'すべて'], ['me', '自分'], ['none', '未割当']].concat(names.map((n) => ['n:' + n, n])).forEach(([v, l]) => aSel.appendChild(el('option', { value: v, text: l })));
   aSel.value = [...aSel.options].some((o) => o.value === curA) ? curA : 'all';
   const sSel = $('tState');
-  if (!sSel.options.length) { [['open', '未完了'], ['all', 'すべて']].concat(TASK_STATES.map((s) => [s, s])).forEach(([v, l]) => sSel.appendChild(el('option', { value: v, text: l }))); sSel.value = 'open'; }
+  if (!sSel.options.length) { [['all', 'すべて（完了は下に）'], ['open', '未完了のみ']].concat(TASK_STATES.map((s) => [s, s])).forEach(([v, l]) => sSel.appendChild(el('option', { value: v, text: l }))); sSel.value = 'all'; }
   // the open form is kept as it is across redraws (refresh, another row's change), so nothing typed is lost
   const formFor = (key) => {
     if (taskEditing !== key) return null;
@@ -260,8 +260,11 @@ function renderTasks() {
     if (St !== 'open' && St !== 'all' && (x['状態'] || '未着手') !== St) return false;
     return !q || [x['タスク'], x['担当'], x['メモ']].join(' ').toLowerCase().indexOf(q) >= 0;
   }).sort((a, b) => (a['状態'] === '完了') - (b['状態'] === '完了') || (isoOf(a['期限']) || '9999') .localeCompare(isoOf(b['期限']) || '9999') || String(a['作成日時']).localeCompare(String(b['作成日時'])));
-  // one row per task: state | title + who/when/memo | edit — wraps cleanly at any width
-  list.forEach((x) => {
+  // one row per task: state | title + who/when/memo | edit — wraps cleanly at any width.
+  // finished tasks come last, under a dividing line, in grey
+  const firstDone = list.findIndex((x) => x['状態'] === '完了'), doneN = firstDone < 0 ? 0 : list.length - firstDone;
+  list.forEach((x, i) => {
+    if (i === firstDone && St !== '完了') t.appendChild(el('li', { class: 'tdivider' }, el('span', { text: '完了 ' + doneN + '件' })));
     const due = isoOf(x['期限']), over = taskOverdue(x), who = taskWho(x);
     // while editing, the row itself turns into the form (same place, same task)
     const f = formFor(x.ID);

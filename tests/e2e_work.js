@@ -124,7 +124,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const trow = ss.getSheetByName('タスク').cells[2];
   ok(trow.indexOf(mem) >= 0 && trow.some((c) => /@/.test(String(c))), 'assignee and its mail saved from the row');
   await p.locator('#taskTable .trow', { hasText: '印刷会社' }).locator('select.stsel').selectOption('完了'); await p.waitForTimeout(900);
-  ok(ss.getSheetByName('タスク').cells[2][5] === '完了' && await p.locator('#taskTable .trow').count() === 1, 'status changed inline; 完了 hidden by the 未完了 filter');
+  ok(ss.getSheetByName('タスク').cells[2][5] === '完了', 'status changed inline');
+  ok(await p.evaluate(() => { const li = [...document.querySelectorAll('#taskTable > li')]; const d = li.findIndex((x) => x.classList.contains('tdivider')); const done = li.findIndex((x) => x.classList.contains('is-done')); return d >= 0 && done === d + 1 && /印刷会社/.test(li[done].textContent) && getComputedStyle(li[done]).opacity < 0.7 && /完了 1件/.test(li[d].textContent); }), 'finished task listed below the dividing line, greyed');
+  await p.locator('#view-tasks').screenshot({ path: path.join(__dirname, 'out', 'w_task_done.png') });
+  await p.selectOption('#tState', 'open'); await p.waitForTimeout(200);
+  ok(await p.locator('#taskTable .trow').count() === 1 && !(await p.locator('#taskTable .tdivider').count()), '「未完了のみ」 hides finished tasks');
+  await p.selectOption('#tState', 'all'); await p.waitForTimeout(200);
   await p.screenshot({ path: path.join(__dirname, 'out', 'w_tasks.png') });
   // saving shows a spinner and 「保存中…」, then the button comes back as it was
   {
