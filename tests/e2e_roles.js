@@ -181,6 +181,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(px.g.every((c) => is(c, [0, 153, 0])) && px.y.every((c) => is(c, [255, 230, 0])), 'exact spread: left green, right yellow: ' + JSON.stringify([px.g, px.y]));
   await p.click('.tile[data-k="3"]'); await p.waitForTimeout(400);
   ok(/見開きの右側/.test(await p.textContent('#dBody')), 'page detail says 見開きの右側');
+  // ページ番号「表1を1ページ目（見返しなし）」: the page after 表2 is printed P3
+  await p.fill('#upStart', '1');
+  await p.click('[data-panel="panelBook"]'); await p.waitForTimeout(200);
+  await p.selectOption('#nombre', 'cover'); await p.waitForTimeout(800);
+  const nb = await p.evaluate(() => ({ t1: document.querySelector('.tile[data-k="1"]').textContent, start: document.getElementById('upStart').value, key3: parseKeyText('3'), lab: keyLabel(1), set: settingsToRows(S.set, S.colOverride).find((r) => r[0] === 'ページ番号')[1] }));
+  ok(/P3/.test(nb.t1) && nb.start === '3' && nb.key3 === 1 && nb.lab === 'P3' && /表1を1/.test(nb.set), 'ページ番号「表1を1ページ目」: body page 1 shows as P3: ' + JSON.stringify(nb));
+  await p.selectOption('#nombre', 'body'); await p.waitForTimeout(800);
+  ok(await p.evaluate(() => keyLabel(1) === 'P1' && document.getElementById('upStart').value === '1'), 'back to 表2の次を1ページ目');
 
   /* ---------- client ---------- */
   const cClient = await mkctx('T_CLIENT');

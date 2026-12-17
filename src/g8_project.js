@@ -4,7 +4,7 @@ const fileUrl = (id) => 'https://drive.google.com/file/d/' + id + '/view';
 function setTop(t, cls) { const e = $('topMsg'); if (!t) { e.hidden = true; return; } e.hidden = false; e.textContent = t; e.className = 'msg banner' + (cls ? ' ' + cls : ''); }
 function setMsg(id, t, cls) { const e = $(id); if (!e) return; e.textContent = t || ''; e.className = 'msg' + (cls ? ' ' + cls : ''); }
 function openPanel(id) { const p = $(id); p.hidden = false; const b = document.querySelector('[data-panel="' + id + '"]'); if (b) b.classList.add('on'); }
-function startFieldText(k) { return typeof k === 'number' ? String(k) : (KEY_LABEL[k] || '1'); }
+function startFieldText(k) { return typeof k === 'number' ? String(pageNo(k)) : (KEY_LABEL[k] || String(pageNo(1))); }
 function nextKeyAfter(start, count) {
   const order = orderKeys(Math.max(NS(), 2));
   const i = order.findIndex((k) => kstr(k) === kstr(start));
@@ -133,6 +133,7 @@ function applyLoad(r) {
   S.notices = r.notices || [];
 }
 function rebuildRows() {
+  setNombre(S.set && S.set.nombre === 'cover', 0);
   const d = detectColumns(S.rows);
   S.headerRow = d.headerRow;
   S.map = Object.assign(d.map, S.colOverride);
@@ -281,6 +282,12 @@ function initSettingsUI() {
   const pp = $('paperPreset'); PAPERS.forEach((t) => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; pp.appendChild(o); });
   tp.addEventListener('change', () => { const t = TRIMS.find((x) => x.id === tp.value); if (t && t.w) { $('trimW').value = t.w; $('trimH').value = t.h; } readSettingsFromUI(); onSettingsChanged(); });
   pp.addEventListener('change', () => { const p = PAPERS.find((x) => x.id === pp.value); if (p && p.t) $('paperT').value = p.t; readSettingsFromUI(); onSettingsChanged(); });
+  $('nombre').addEventListener('change', () => {
+    const was = startFieldText(1);
+    readSettingsFromUI(); rebuildRows(); recompute();
+    if ($('upStart').value.trim() === was) $('upStart').value = startFieldText(1);
+    onSettingsChanged();
+  });
   ['trimW', 'trimH', 'binding', 'bindType', 'paperT', 'coverT', 'bleed', 'bookTitle', 'coverColor'].forEach((id) => $(id).addEventListener('input', () => { readSettingsFromUI(); onSettingsChanged(); }));
   $('folderUrl').addEventListener('change', () => { S.set.folder = $('folderUrl').value.trim(); });
   pushSettingsToUI();
@@ -288,7 +295,8 @@ function initSettingsUI() {
 function pushSettingsToUI() {
   const s = S.set;
   $('trimPreset').value = s.trim; $('trimW').value = s.w; $('trimH').value = s.h;
-  $('binding').value = s.binding; $('bindType').value = s.bindType;
+  $('binding').value = s.binding; $('bindType').value = s.bindType; $('nombre').value = s.nombre === 'cover' ? 'cover' : 'body';
+  if (/^(1|3)$/.test($('upStart').value.trim())) $('upStart').value = startFieldText(1);
   $('paperPreset').value = s.paper; $('paperT').value = s.t; $('coverT').value = s.c; $('bleed').value = s.bleed;
   $('bookTitle').value = s.title || ''; $('coverColor').value = s.color || '#27474f'; $('folderUrl').value = s.folder || '';
   $('projName').value = s.name || ''; $('schedUrl').value = s.schedule || '';
@@ -298,7 +306,7 @@ function readSettingsFromUI() {
   const s = S.set, num = (id, d, lo, hi) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
   s.w = num('trimW', s.w, 40, 600); s.h = num('trimH', s.h, 40, 800);
   const hit = TRIMS.find((x) => x.w === s.w && x.h === s.h); s.trim = hit ? hit.id : 'custom'; $('trimPreset').value = s.trim;
-  s.binding = $('binding').value; s.bindType = $('bindType').value;
+  s.binding = $('binding').value; s.bindType = $('bindType').value; s.nombre = $('nombre').value === 'cover' ? 'cover' : 'body';
   s.t = num('paperT', s.t, 0.02, 0.5);
   const ph = PAPERS.find((x) => x.t && Math.abs(x.t - s.t) < 1e-6); s.paper = ph ? ph.id : 'custom'; $('paperPreset').value = s.paper;
   s.c = num('coverT', s.c, 0.1, 8); s.bleed = num('bleed', s.bleed, 0, 10);

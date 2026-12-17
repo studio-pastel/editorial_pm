@@ -625,6 +625,7 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
         <label class="field"><span>仕上がり 高さ (mm)</span><input id="trimH" class="ed" type="number" min="40" max="800" step="0.5"></label>
         <label class="field"><span>綴じ</span><select id="binding" class="ed"><option value="L">左綴じ（横組み）</option><option value="R">右綴じ（縦組み）</option></select></label>
         <label class="field"><span>製本</span><select id="bindType" class="ed"><option value="perfect">無線綴じ</option><option value="saddle">中綴じ</option></select></label>
+        <label class="field" title="台割のページ番号の数え方。「表1を1ページ目」では表2が2ページ目、本文は3ページ目から（見返しなし）"><span>ページ番号</span><select id="nombre" class="ed"><option value="body">表2の次を1ページ目</option><option value="cover">表1を1ページ目（見返しなし）</option></select></label>
         <label class="field"><span>本文紙</span><select id="paperPreset" class="ed"></select></label>
         <label class="field"><span>紙厚 (mm／1枚)</span><input id="paperT" class="ed" type="number" min="0.02" max="0.5" step="0.005"></label>
         <label class="field"><span>表紙厚 (mm)</span><input id="coverT" class="ed" type="number" min="0.1" max="8" step="0.1"></label>
@@ -880,7 +881,7 @@ const PAPERS = [
   { id: 'custom', name: '任意の厚み', t: 0 }
 ];
 const DEFAULTS = {
-  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect',
+  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect', nombre: 'body',
   paper: 'jou90', t: 0.11, c: 0.4, bleed: 3, title: '', color: '#27474f',
   sheetUrl: '', tab: '', range: 'A1:Z600', colMap: null
 };
@@ -890,10 +891,26 @@ function z2h(s) {
     .replace(/[－−‐‑‒–—]/g, '-').replace(/[〜～~]/g, '~').replace(/[，、・／/]/g, ',').replace(/\s+/g, ' ').trim();
 }
 
+/* ---- page numbers ----
+ * Inside, body pages are always 1..N (the page after 表2 is 1). How they are printed depends on the book:
+ *  body  … 表2の次を1ページ目（default）
+ *  cover … 表1を1ページ目、表2が2ページ目（見返しなし）: body page k is printed k+2, 表3・表4 are N+3・N+4 */
+const NOMBRE = { cover: false, n: 0 };
+function setNombre(cover, n) { NOMBRE.cover = !!cover; NOMBRE.n = n || 0; }
+function pageNo(k) { return NOMBRE.cover ? k + 2 : k; }
+function keyOfNo(n) {
+  if (!NOMBRE.cover) return n;
+  if (n === 1) return 'F';
+  if (n === 2) return 'IF';
+  if (NOMBRE.n && n === NOMBRE.n + 3) return 'IB';
+  if (NOMBRE.n && n === NOMBRE.n + 4) return 'B';
+  return n - 2;
+}
+
 function parseKeyText(s) {
   const t = z2h(s).replace(/^p\.?\s*/i, '').replace(/\s*(p|ページ|頁)$/i, '');
   if (!t) return null;
-  if (/^\d+$/.test(t)) return parseInt(t, 10);
+  if (/^\d+$/.test(t)) return keyOfNo(parseInt(t, 10));
   if (/^(表1|表紙|オモテ|表一|cover|front)$/i.test(t)) return 'F';
   if (/^(表2|表二|見返し|見返し前|表紙裏)$/i.test(t)) return 'IF';
   if (/^(表3|表三|見返し後)$/i.test(t)) return 'IB';
@@ -915,7 +932,7 @@ function parsePageSpec(s) {
       let a = +m[1], b = +m[2];
       if (b < a) { const x = a; a = b; b = x; }
       if (b - a > 400) b = a + 400;
-      for (let i = a; i <= b; i++) out.push(i);
+      for (let i = a; i <= b; i++) { const k = keyOfNo(i); if (typeof k !== 'number' || k > 0) out.push(k); }
       return;
     }
     const k = parseKeyText(part);
@@ -924,7 +941,7 @@ function parsePageSpec(s) {
   return out;
 }
 
-function keyLabel(k) { return typeof k === 'number' ? 'P' + k : (KEY_LABEL[k] || String(k)); }
+function keyLabel(k) { return typeof k === 'number' ? 'P' + pageNo(k) : (KEY_LABEL[k] || String(k)); }
 
 /* ---- CSV / TSV ---- */
 function parseDelimited(text) {
@@ -990,7 +1007,19 @@ function detectColumns(rows) {
 }
 
 /* ---- build the dummy model ---- */
+const BACK_COVER_RE = /表[3三4四]|裏表紙|見返し後/;
 function buildModel(rows, map, headerRow) {
+  if (!NOMBRE.cover || map.page < 0) return buildModelOnce(rows, map, headerRow);
+  // 表1を1ページ目: read the printed numbers as they are first, to find how many body pages there are
+  // (1・2 are 表1・表2; numbered rows that say 表3／表4 are the back covers), then read again with that count
+  setNombre(false, 0);
+  const raw = buildModelOnce(rows, map, headerRow);
+  let bodyMax = 2;
+  raw.pages.forEach((p, k) => { if (typeof k === 'number' && k > 2 && !BACK_COVER_RE.test(p.title + ' ' + p.kind)) bodyMax = Math.max(bodyMax, k); });
+  setNombre(true, paddedN(bodyMax - 2));
+  return buildModelOnce(rows, map, headerRow);
+}
+function buildModelOnce(rows, map, headerRow) {
   const pages = new Map();      // key -> {key,title,section,note,status,row}
   const sections = [];          // names in order
   let curSection = '', cursor = 1, maxN = 0;
@@ -1101,13 +1130,14 @@ function extractDriveId(s) {
 
 /* ---- 「設定」tab: two columns, 項目 | 値 ---- */
 const SETTING_KEYS = [
-  ['w', '判型幅（mm）'], ['h', '判型高さ（mm）'], ['binding', '綴じ'], ['bindType', '製本'],
+  ['w', '判型幅（mm）'], ['h', '判型高さ（mm）'], ['binding', '綴じ'], ['bindType', '製本'], ['nombre', 'ページ番号'],
   ['t', '本文紙の厚み（mm）'], ['c', '表紙の厚み（mm）'], ['bleed', '塗り足し（mm）'],
   ['name', '案件名'], ['title', '書名'], ['color', '背と表紙の色'], ['folder', 'デザインフォルダ'], ['tab', '台割タブ'], ['receiptFolder', '領収書フォルダ'],
   ['schedule', 'スケジュールシート'], ['scheduleTab', 'スケジュールタブ'], ['minutesFolder', '議事録フォルダ'],
   ['col_page', 'ページ列'], ['col_title', '内容列'], ['col_kind', '種別列'], ['col_section', '区分列'],
   ['col_note', '備考列'], ['col_status', '状態列'], ['col_count', 'ページ数列']
 ];
+const NOMBRE_LABEL = { body: '表2の次を1ページ目', cover: '表1を1ページ目（見返しなし）' };
 const COL_KEYS = ['page', 'title', 'kind', 'section', 'note', 'status', 'count'];
 function parseSettingsRows(rows) {
   const byLabel = {};
@@ -1120,6 +1150,7 @@ function parseSettingsRows(rows) {
     if (['w', 'h', 't', 'c', 'bleed'].includes(k)) { const n = parseFloat(z2h(v)); if (isFinite(n) && n >= 0) out[k] = n; return; }
     if (k === 'binding') { out.binding = /右/.test(v) ? 'R' : 'L'; return; }
     if (k === 'bindType') { out.bindType = /中/.test(v) ? 'saddle' : 'perfect'; return; }
+    if (k === 'nombre') { out.nombre = /表1|表紙/.test(v) ? 'cover' : 'body'; return; }
     if (k === 'color') { if (/^#[0-9a-f]{6}$/i.test(v)) out.color = v; return; }
     out[k] = v;
   });
@@ -1128,6 +1159,7 @@ function parseSettingsRows(rows) {
 function settingsToRows(set, cols) {
   const val = {
     w: set.w, h: set.h, binding: set.binding === 'R' ? '右綴じ' : '左綴じ', bindType: set.bindType === 'saddle' ? '中綴じ' : '無線綴じ',
+    nombre: set.nombre === 'cover' ? NOMBRE_LABEL.cover : NOMBRE_LABEL.body,
     t: set.t, c: set.c, bleed: set.bleed, title: set.title || '', color: set.color || '', folder: set.folder || '', tab: set.tab || '', receiptFolder: set.receiptFolder || '',
     name: set.name || '', schedule: set.schedule || '', scheduleTab: set.scheduleTab || '', minutesFolder: set.minutesFolder || ''
   };
@@ -1210,7 +1242,7 @@ function computeAssignments(designs, N, pageCount, autos, kindOf, binding) {
 function naturalSort(list) { return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja', { numeric: true, sensitivity: 'base' })); }
 
 if (false) {
-  module.exports = { DESIGN_HEADER, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, placeRun, computeAssignments, naturalSort };
+  module.exports = { DESIGN_HEADER, NOMBRE, setNombre, pageNo, keyLabel, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, placeRun, computeAssignments, naturalSort };
 }
 
 /* ===== relay: every read and write goes through the Apps Script relay; sign-in = Google ID token ===== */
@@ -2266,7 +2298,7 @@ const fileUrl = (id) => 'https://drive.google.com/file/d/' + id + '/view';
 function setTop(t, cls) { const e = $('topMsg'); if (!t) { e.hidden = true; return; } e.hidden = false; e.textContent = t; e.className = 'msg banner' + (cls ? ' ' + cls : ''); }
 function setMsg(id, t, cls) { const e = $(id); if (!e) return; e.textContent = t || ''; e.className = 'msg' + (cls ? ' ' + cls : ''); }
 function openPanel(id) { const p = $(id); p.hidden = false; const b = document.querySelector('[data-panel="' + id + '"]'); if (b) b.classList.add('on'); }
-function startFieldText(k) { return typeof k === 'number' ? String(k) : (KEY_LABEL[k] || '1'); }
+function startFieldText(k) { return typeof k === 'number' ? String(pageNo(k)) : (KEY_LABEL[k] || String(pageNo(1))); }
 function nextKeyAfter(start, count) {
   const order = orderKeys(Math.max(NS(), 2));
   const i = order.findIndex((k) => kstr(k) === kstr(start));
@@ -2395,6 +2427,7 @@ function applyLoad(r) {
   S.notices = r.notices || [];
 }
 function rebuildRows() {
+  setNombre(S.set && S.set.nombre === 'cover', 0);
   const d = detectColumns(S.rows);
   S.headerRow = d.headerRow;
   S.map = Object.assign(d.map, S.colOverride);
@@ -2543,6 +2576,12 @@ function initSettingsUI() {
   const pp = $('paperPreset'); PAPERS.forEach((t) => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; pp.appendChild(o); });
   tp.addEventListener('change', () => { const t = TRIMS.find((x) => x.id === tp.value); if (t && t.w) { $('trimW').value = t.w; $('trimH').value = t.h; } readSettingsFromUI(); onSettingsChanged(); });
   pp.addEventListener('change', () => { const p = PAPERS.find((x) => x.id === pp.value); if (p && p.t) $('paperT').value = p.t; readSettingsFromUI(); onSettingsChanged(); });
+  $('nombre').addEventListener('change', () => {
+    const was = startFieldText(1);
+    readSettingsFromUI(); rebuildRows(); recompute();
+    if ($('upStart').value.trim() === was) $('upStart').value = startFieldText(1);
+    onSettingsChanged();
+  });
   ['trimW', 'trimH', 'binding', 'bindType', 'paperT', 'coverT', 'bleed', 'bookTitle', 'coverColor'].forEach((id) => $(id).addEventListener('input', () => { readSettingsFromUI(); onSettingsChanged(); }));
   $('folderUrl').addEventListener('change', () => { S.set.folder = $('folderUrl').value.trim(); });
   pushSettingsToUI();
@@ -2550,7 +2589,8 @@ function initSettingsUI() {
 function pushSettingsToUI() {
   const s = S.set;
   $('trimPreset').value = s.trim; $('trimW').value = s.w; $('trimH').value = s.h;
-  $('binding').value = s.binding; $('bindType').value = s.bindType;
+  $('binding').value = s.binding; $('bindType').value = s.bindType; $('nombre').value = s.nombre === 'cover' ? 'cover' : 'body';
+  if (/^(1|3)$/.test($('upStart').value.trim())) $('upStart').value = startFieldText(1);
   $('paperPreset').value = s.paper; $('paperT').value = s.t; $('coverT').value = s.c; $('bleed').value = s.bleed;
   $('bookTitle').value = s.title || ''; $('coverColor').value = s.color || '#27474f'; $('folderUrl').value = s.folder || '';
   $('projName').value = s.name || ''; $('schedUrl').value = s.schedule || '';
@@ -2560,7 +2600,7 @@ function readSettingsFromUI() {
   const s = S.set, num = (id, d, lo, hi) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
   s.w = num('trimW', s.w, 40, 600); s.h = num('trimH', s.h, 40, 800);
   const hit = TRIMS.find((x) => x.w === s.w && x.h === s.h); s.trim = hit ? hit.id : 'custom'; $('trimPreset').value = s.trim;
-  s.binding = $('binding').value; s.bindType = $('bindType').value;
+  s.binding = $('binding').value; s.bindType = $('bindType').value; s.nombre = $('nombre').value === 'cover' ? 'cover' : 'body';
   s.t = num('paperT', s.t, 0.02, 0.5);
   const ph = PAPERS.find((x) => x.t && Math.abs(x.t - s.t) < 1e-6); s.paper = ph ? ph.id : 'custom'; $('paperPreset').value = s.paper;
   s.c = num('coverT', s.c, 0.1, 8); s.bleed = num('bleed', s.bleed, 0, 10);

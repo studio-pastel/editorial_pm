@@ -23,7 +23,7 @@ const PAPERS = [
   { id: 'custom', name: '任意の厚み', t: 0 }
 ];
 const DEFAULTS = {
-  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect',
+  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect', nombre: 'body',
   paper: 'jou90', t: 0.11, c: 0.4, bleed: 3, title: '', color: '#27474f',
   sheetUrl: '', tab: '', range: 'A1:Z600', colMap: null
 };
@@ -33,10 +33,26 @@ function z2h(s) {
     .replace(/[－−‐‑‒–—]/g, '-').replace(/[〜～~]/g, '~').replace(/[，、・／/]/g, ',').replace(/\s+/g, ' ').trim();
 }
 
+/* ---- page numbers ----
+ * Inside, body pages are always 1..N (the page after 表2 is 1). How they are printed depends on the book:
+ *  body  … 表2の次を1ページ目（default）
+ *  cover … 表1を1ページ目、表2が2ページ目（見返しなし）: body page k is printed k+2, 表3・表4 are N+3・N+4 */
+const NOMBRE = { cover: false, n: 0 };
+function setNombre(cover, n) { NOMBRE.cover = !!cover; NOMBRE.n = n || 0; }
+function pageNo(k) { return NOMBRE.cover ? k + 2 : k; }
+function keyOfNo(n) {
+  if (!NOMBRE.cover) return n;
+  if (n === 1) return 'F';
+  if (n === 2) return 'IF';
+  if (NOMBRE.n && n === NOMBRE.n + 3) return 'IB';
+  if (NOMBRE.n && n === NOMBRE.n + 4) return 'B';
+  return n - 2;
+}
+
 function parseKeyText(s) {
   const t = z2h(s).replace(/^p\.?\s*/i, '').replace(/\s*(p|ページ|頁)$/i, '');
   if (!t) return null;
-  if (/^\d+$/.test(t)) return parseInt(t, 10);
+  if (/^\d+$/.test(t)) return keyOfNo(parseInt(t, 10));
   if (/^(表1|表紙|オモテ|表一|cover|front)$/i.test(t)) return 'F';
   if (/^(表2|表二|見返し|見返し前|表紙裏)$/i.test(t)) return 'IF';
   if (/^(表3|表三|見返し後)$/i.test(t)) return 'IB';
@@ -58,7 +74,7 @@ function parsePageSpec(s) {
       let a = +m[1], b = +m[2];
       if (b < a) { const x = a; a = b; b = x; }
       if (b - a > 400) b = a + 400;
-      for (let i = a; i <= b; i++) out.push(i);
+      for (let i = a; i <= b; i++) { const k = keyOfNo(i); if (typeof k !== 'number' || k > 0) out.push(k); }
       return;
     }
     const k = parseKeyText(part);
@@ -67,7 +83,7 @@ function parsePageSpec(s) {
   return out;
 }
 
-function keyLabel(k) { return typeof k === 'number' ? 'P' + k : (KEY_LABEL[k] || String(k)); }
+function keyLabel(k) { return typeof k === 'number' ? 'P' + pageNo(k) : (KEY_LABEL[k] || String(k)); }
 
 /* ---- CSV / TSV ---- */
 function parseDelimited(text) {
@@ -133,7 +149,19 @@ function detectColumns(rows) {
 }
 
 /* ---- build the dummy model ---- */
+const BACK_COVER_RE = /表[3三4四]|裏表紙|見返し後/;
 function buildModel(rows, map, headerRow) {
+  if (!NOMBRE.cover || map.page < 0) return buildModelOnce(rows, map, headerRow);
+  // 表1を1ページ目: read the printed numbers as they are first, to find how many body pages there are
+  // (1・2 are 表1・表2; numbered rows that say 表3／表4 are the back covers), then read again with that count
+  setNombre(false, 0);
+  const raw = buildModelOnce(rows, map, headerRow);
+  let bodyMax = 2;
+  raw.pages.forEach((p, k) => { if (typeof k === 'number' && k > 2 && !BACK_COVER_RE.test(p.title + ' ' + p.kind)) bodyMax = Math.max(bodyMax, k); });
+  setNombre(true, paddedN(bodyMax - 2));
+  return buildModelOnce(rows, map, headerRow);
+}
+function buildModelOnce(rows, map, headerRow) {
   const pages = new Map();      // key -> {key,title,section,note,status,row}
   const sections = [];          // names in order
   let curSection = '', cursor = 1, maxN = 0;
@@ -244,13 +272,14 @@ function extractDriveId(s) {
 
 /* ---- 「設定」tab: two columns, 項目 | 値 ---- */
 const SETTING_KEYS = [
-  ['w', '判型幅（mm）'], ['h', '判型高さ（mm）'], ['binding', '綴じ'], ['bindType', '製本'],
+  ['w', '判型幅（mm）'], ['h', '判型高さ（mm）'], ['binding', '綴じ'], ['bindType', '製本'], ['nombre', 'ページ番号'],
   ['t', '本文紙の厚み（mm）'], ['c', '表紙の厚み（mm）'], ['bleed', '塗り足し（mm）'],
   ['name', '案件名'], ['title', '書名'], ['color', '背と表紙の色'], ['folder', 'デザインフォルダ'], ['tab', '台割タブ'], ['receiptFolder', '領収書フォルダ'],
   ['schedule', 'スケジュールシート'], ['scheduleTab', 'スケジュールタブ'], ['minutesFolder', '議事録フォルダ'],
   ['col_page', 'ページ列'], ['col_title', '内容列'], ['col_kind', '種別列'], ['col_section', '区分列'],
   ['col_note', '備考列'], ['col_status', '状態列'], ['col_count', 'ページ数列']
 ];
+const NOMBRE_LABEL = { body: '表2の次を1ページ目', cover: '表1を1ページ目（見返しなし）' };
 const COL_KEYS = ['page', 'title', 'kind', 'section', 'note', 'status', 'count'];
 function parseSettingsRows(rows) {
   const byLabel = {};
@@ -263,6 +292,7 @@ function parseSettingsRows(rows) {
     if (['w', 'h', 't', 'c', 'bleed'].includes(k)) { const n = parseFloat(z2h(v)); if (isFinite(n) && n >= 0) out[k] = n; return; }
     if (k === 'binding') { out.binding = /右/.test(v) ? 'R' : 'L'; return; }
     if (k === 'bindType') { out.bindType = /中/.test(v) ? 'saddle' : 'perfect'; return; }
+    if (k === 'nombre') { out.nombre = /表1|表紙/.test(v) ? 'cover' : 'body'; return; }
     if (k === 'color') { if (/^#[0-9a-f]{6}$/i.test(v)) out.color = v; return; }
     out[k] = v;
   });
@@ -271,6 +301,7 @@ function parseSettingsRows(rows) {
 function settingsToRows(set, cols) {
   const val = {
     w: set.w, h: set.h, binding: set.binding === 'R' ? '右綴じ' : '左綴じ', bindType: set.bindType === 'saddle' ? '中綴じ' : '無線綴じ',
+    nombre: set.nombre === 'cover' ? NOMBRE_LABEL.cover : NOMBRE_LABEL.body,
     t: set.t, c: set.c, bleed: set.bleed, title: set.title || '', color: set.color || '', folder: set.folder || '', tab: set.tab || '', receiptFolder: set.receiptFolder || '',
     name: set.name || '', schedule: set.schedule || '', scheduleTab: set.scheduleTab || '', minutesFolder: set.minutesFolder || ''
   };
@@ -353,5 +384,5 @@ function computeAssignments(designs, N, pageCount, autos, kindOf, binding) {
 function naturalSort(list) { return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja', { numeric: true, sensitivity: 'base' })); }
 
 if (typeof module !== 'undefined') {
-  module.exports = { DESIGN_HEADER, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, placeRun, computeAssignments, naturalSort };
+  module.exports = { DESIGN_HEADER, NOMBRE, setNombre, pageNo, keyLabel, parseKeyText, parsePageSpec, detectColumns, buildModel, spreadKeys, spreadOfKey, orderKeys, leafCount, spreadCount, spineWidthMM, signatureNote, paddedN, colName, colIndex, extractSheetId, extractDriveId, parseSettingsRows, settingsToRows, parseDesignRows, placeRun, computeAssignments, naturalSort };
 }

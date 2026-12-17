@@ -13,7 +13,7 @@ const set = {w:182,h:257,binding:'R',bindType:'saddle',t:0.1,c:0.3,bleed:3,title
 const r = c.settingsToRows(set, {page:0,title:4,kind:-1});
 assert.strictEqual(r.find(x=>x[0]==='種別列')[1], 'なし');
 const back = c.parseSettingsRows(r);
-assert.deepStrictEqual(back.set, {w:182,h:257,binding:'R',bindType:'saddle',t:0.1,c:0.3,bleed:3,title:'本',color:'#112233',folder:'https://drive.google.com/drive/folders/1ZZ',tab:'台割'});
+assert.deepStrictEqual(back.set, {w:182,h:257,binding:'R',bindType:'saddle',nombre:'body',t:0.1,c:0.3,bleed:3,title:'本',color:'#112233',folder:'https://drive.google.com/drive/folders/1ZZ',tab:'台割'});
 assert.deepStrictEqual(back.cols, {page:0,title:4,kind:-1});
 const des = c.parseDesignRows([c.DESIGN_HEADER||['ファイル'],['https://drive.google.com/file/d/AAAAAAAAAAAAAAAAAAAAAA/view','a.pdf','1','4','1',''],['BBBBBBBBBBBBBBBBBBBBBBBB','b.pdf','2','','表1',''],['https://drive.google.com/file/d/CCCCCCCCCCCCCCCCCCCCCC/view','c.pdf','','','背','']]);
 assert.strictEqual(des.length, 3); assert.strictEqual(des[1].start, 'F'); assert.strictEqual(des[1].to, null); assert.strictEqual(des[0].row, 2);
@@ -37,4 +37,26 @@ const as3 = c.computeAssignments(des3, 8, () => 3, [], (id, p) => sp(p), 'L');
 assert.deepStrictEqual([...as3].map(([k, v]) => k + ':' + v.page + (v.half || '')).join(' '), '1:1 2:2L 3:2R 4:3L 5:3R');
 const as4 = c.computeAssignments([], 8, () => 3, [{ id: 'FFFFFFFFFFFFFFFFFFFFFF', name: 'f' }], (id, p) => sp(p), 'L');
 assert.deepStrictEqual([...as4].map(([k, v]) => k + ':' + v.page + (v.half || '')).join(' '), '1:1 2:2L 3:2R 4:3L 5:3R');
+// ページ番号「表1を1ページ目（見返しなし）」: printed 1=表1, 2=表2, body from 3; numbered 表3・表4 at the end
+{
+  const rowsC = [['頁', '内容'], ['1', '表紙'], ['2', '表2'], ['3', '扉'], ['4', 'もくじ'], ['5-10', '本文'], ['11', '表3'], ['12', '表4']];
+  c.setNombre(true, 0);
+  const mc = c.buildModel(rowsC, c.detectColumns(rowsC).map, 0);
+  assert.strictEqual(mc.n, 8, 'body pages 3..10 -> 8');
+  assert.deepStrictEqual([...mc.pages.keys()].map(String).join(' '), 'F IF 1 2 3 4 5 6 7 8 IB B');
+  assert.strictEqual(mc.pages.get(1).title, '扉');
+  assert.strictEqual(c.keyLabel(1), 'P3'); assert.strictEqual(c.keyLabel('IF'), '表2');
+  assert.strictEqual(c.parseKeyText('P3'), 1); assert.strictEqual(c.parseKeyText('1'), 'F'); assert.strictEqual(c.parseKeyText('2'), 'IF');
+  assert.strictEqual(c.parseKeyText('11'), 'IB'); assert.strictEqual(c.parseKeyText('12'), 'B');
+  assert.deepStrictEqual(c.parsePageSpec('3-5'), [1, 2, 3]);
+  // covers named in words, numbers only on the body (3..)
+  const rowsD = [['頁', '内容'], ['表1', '表紙'], ['表2', '見返し'], ['3', '扉'], ['4-6', '本文'], ['表3', ''], ['表4', '']];
+  const md = c.buildModel(rowsD, c.detectColumns(rowsD).map, 0);
+  assert.strictEqual(md.n, 4); assert.strictEqual(md.pages.get(1).title, '扉'); assert.deepStrictEqual(md.missing, []);
+  c.setNombre(false, 0);
+  assert.strictEqual(c.keyLabel(1), 'P1'); assert.strictEqual(c.parseKeyText('1'), 1);
+  const sr = c.settingsToRows(Object.assign({}, c.DEFAULTS || {}, { nombre: 'cover' }), {});
+  assert.ok(sr.some((r) => r[0] === 'ページ番号' && /表1を1/.test(r[1])));
+  assert.strictEqual(c.parseSettingsRows(sr).set.nombre, 'cover');
+}
 console.log('g3 ok');
