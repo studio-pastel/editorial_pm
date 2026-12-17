@@ -143,6 +143,8 @@ function rebuildRows() {
   S.headerRow = d.headerRow;
   S.map = Object.assign(d.map, S.colOverride);
   S.model = buildModel(S.rows, S.map, S.headerRow);
+  const note = document.getElementById('nombreNote');
+  if (note) note.hidden = !NOMBRE.ignored;
 }
 function showNotMember(msg) {
   showLogin();

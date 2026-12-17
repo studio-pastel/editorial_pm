@@ -37,8 +37,8 @@ function z2h(s) {
  * Inside, body pages are always 1..N (the page after 表2 is 1). How they are printed depends on the book:
  *  body  … 表2の次を1ページ目（default）
  *  cover … 表1を1ページ目、表2が2ページ目（見返しなし）: body page k is printed k+2, 表3・表4 are N+3・N+4 */
-const NOMBRE = { cover: false, n: 0 };
-function setNombre(cover, n) { NOMBRE.cover = !!cover; NOMBRE.n = n || 0; }
+const NOMBRE = { cover: false, n: 0, ignored: false };
+function setNombre(cover, n) { NOMBRE.cover = !!cover; NOMBRE.n = n || 0; NOMBRE.ignored = false; }
 function pageNo(k) { return NOMBRE.cover ? k + 2 : k; }
 function keyOfNo(n) {
   if (!NOMBRE.cover) return n;
@@ -150,8 +150,17 @@ function detectColumns(rows) {
 
 /* ---- build the dummy model ---- */
 const BACK_COVER_RE = /表[3三4四]|裏表紙|見返し後/;
+const COVER_CELL_RE = /^(表[1-4一二三四]|表紙|裏表紙|見返し)/;
 function buildModel(rows, map, headerRow) {
   if (!NOMBRE.cover || map.page < 0) return buildModelOnce(rows, map, headerRow);
+  // A 台割 that has its own 表1／表2 rows and still numbers a page 1 or 2 counts the body from the page after 表2
+  // (表1, 表2, 001 = 扉 …): its numbers are read as written and the setting is not applied, so nothing shifts
+  const cells = rows.slice(headerRow + 1).map((r) => (r && map.page < r.length ? z2h(r[map.page]) : ''));
+  const low = cells.some((t) => { const m = t.replace(/^p\.?\s*/i, '').match(/^(\d+)/); return m && +m[1] >= 1 && +m[1] <= 2; });
+  if (low && cells.some((t) => COVER_CELL_RE.test(t))) {
+    setNombre(false, 0); NOMBRE.ignored = true;
+    return buildModelOnce(rows, map, headerRow);
+  }
   // 表1を1ページ目: read the printed numbers as they are first, to find how many body pages there are
   // (1・2 are 表1・表2; numbered rows that say 表3／表4 are the back covers), then read again with that count
   setNombre(false, 0);
@@ -343,6 +352,7 @@ function placeRun(start, from, to, kindOf, N, binding) {
       let last = i;
       [['L', sk.left], ['R', sk.right]].forEach(([half, k]) => {
         if (k === null || k === undefined) return;
+        if (p > from && at(k) < i) return;   // never paint over a page this run already filled
         out.push({ key: k, page: p, half });
         last = Math.max(last, at(k));
       });

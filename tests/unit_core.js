@@ -56,6 +56,13 @@ assert.deepStrictEqual([...as4].map(([k, v]) => k + ':' + v.page + (v.half || ''
   const rowsD = [['頁', '内容'], ['表1', '表紙'], ['表2', '見返し'], ['3', '扉'], ['4-6', '本文'], ['表3', ''], ['表4', '']];
   const md = c.buildModel(rowsD, c.detectColumns(rowsD).map, 0);
   assert.strictEqual(md.n, 4); assert.strictEqual(md.pages.get(1).title, '扉'); assert.deepStrictEqual(md.missing, []);
+  // covers named in words and the body numbered from 001 (表1, 表2, 001 = 扉): read as written, nothing shifts
+  const rowsE = [['頁', '種別', '内容'], ['表1', '表紙', ''], ['表2', '見返し', '白'], ['001', '扉', '扉'], ['002', '', 'A'], ['003', '', 'B'], ['004', '', 'C'], ['表3', '', '奥付'], ['表4', '', '裏']];
+  c.setNombre(true, 0);
+  const me = c.buildModel(rowsE, c.detectColumns(rowsE).map, 0);
+  assert.strictEqual(me.pages.get('F').kind, '表紙'); assert.strictEqual(me.pages.get('IF').title, '白'); assert.strictEqual(me.pages.get(1).title, '扉');
+  assert.strictEqual(me.pages.get(4).title, 'C'); assert.strictEqual(me.pages.get('IB').title, '奥付'); assert.ok(c.NOMBRE.ignored);
+  assert.strictEqual(c.keyLabel(1), 'P1');
   c.setNombre(false, 0);
   assert.strictEqual(c.keyLabel(1), 'P1'); assert.strictEqual(c.parseKeyText('1'), 1);
   const sr = c.settingsToRows(Object.assign({}, c.DEFAULTS || {}, { nombre: 'cover' }), {});
@@ -63,3 +70,10 @@ assert.deepStrictEqual([...as4].map(([k, v]) => k + ':' + v.page + (v.half || ''
   assert.strictEqual(c.parseSettingsRows(sr).set.nombre, 'cover');
 }
 console.log('g3 ok');
+{ // a PDF longer than the book: spreads past the last page never paint over pages already filled
+  c.setNombre(false, 0);
+  const kind = (id, p) => (p === 1 || p === 8) ? 'single' : 'spread';
+  const a = c.computeAssignments([{ id: 'X', from: 1, to: 8, start: 'F' }], 8, () => 8, [], kind, 'L');
+  assert.strictEqual(a.get('8').page, 6); assert.strictEqual(a.get('IB').page, 6); assert.strictEqual(a.get('IF').page, 2);
+}
+console.log('g3 tail ok');

@@ -181,12 +181,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(px.g.every((c) => is(c, [0, 153, 0])) && px.y.every((c) => is(c, [255, 230, 0])), 'exact spread: left green, right yellow: ' + JSON.stringify([px.g, px.y]));
   await p.click('.tile[data-k="3"]'); await p.waitForTimeout(400);
   ok(/見開きの右側/.test(await p.textContent('#dBody')), 'page detail says 見開きの右側');
-  // ページ番号「表1を1ページ目（見返しなし）」: the page after 表2 is printed P3
+  // ページ番号「表1を1ページ目（見返しなし）」 on a 台割 that has 表1・表2 rows and numbers the body from 001:
+  // the sheet's own numbers win, nothing moves, and the panel says why
   await p.fill('#upStart', '1');
   await p.click('[data-panel="panelBook"]'); await p.waitForTimeout(200);
+  const snap = () => p.evaluate(() => ({ t1: document.querySelector('.tile[data-k="1"]').textContent, tF: document.querySelector('.tile[data-k="F"]').textContent, lab: keyLabel(1), a: [...S.assign].map(([k, v]) => k + v.src + v.page + (v.half || '')).join() }));
+  const nb0 = await snap();
   await p.selectOption('#nombre', 'cover'); await p.waitForTimeout(800);
-  const nb = await p.evaluate(() => ({ t1: document.querySelector('.tile[data-k="1"]').textContent, start: document.getElementById('upStart').value, key3: parseKeyText('3'), lab: keyLabel(1), set: settingsToRows(S.set, S.colOverride).find((r) => r[0] === 'ページ番号')[1] }));
-  ok(/P3/.test(nb.t1) && nb.start === '3' && nb.key3 === 1 && nb.lab === 'P3' && /表1を1/.test(nb.set), 'ページ番号「表1を1ページ目」: body page 1 shows as P3: ' + JSON.stringify(nb));
+  const nb = await snap();
+  ok(JSON.stringify(nb) === JSON.stringify(nb0) && nb.lab === 'P1' && await p.isVisible('#nombreNote'), 'ページ番号「表1を1ページ目」 leaves a 表1・表2・001 台割 as written');
   await p.selectOption('#nombre', 'body'); await p.waitForTimeout(800);
   // 用紙: typed in 判型・製本, shown above the board and written to 設定
   await p.fill('#coverPaper', '架空コート 180kg'); await p.fill('#bodyPaper', '架空上質 70kg'); await p.waitForTimeout(400);
