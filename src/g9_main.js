@@ -63,10 +63,11 @@ function wire() {
   }));
   $('btnReload').addEventListener('click', async () => {
     const b = $('btnReload'); b.disabled = true;
+    // 再読み込み redoes everything: the sheet, the placement of the design PDFs, thumbnails and the 3D book.
+    // A PDF replaced in the folder is fetched again (see applyLoad); unchanged ones are kept.
     S.sources.forEach((s) => { if (!s.blob || !s.pdf) s.err = ''; });
     blobLoads.clear(); pdfLoads.clear();
-    await loadProject({ tab: S.tabName });
-    b.disabled = false;
+    try { await loadProject({ tab: S.tabName, full: true }); } finally { b.disabled = false; }
   });
   let logoutArmed = 0;
   $('userChip').addEventListener('click', () => {

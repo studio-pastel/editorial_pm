@@ -128,7 +128,7 @@ function loadBlob(src) {
     let meta;
     try { meta = await relayFileMeta(src.id); } catch (e) { src.err = e.message; throw new Error(src.err); }
     if (meta.name && !src.name) src.name = meta.name;
-    src.size = meta.size;
+    src.size = meta.size; src.v = meta.v;
     const k = src.id + ':' + meta.v;
     const hit = await idb.get(k);
     if (hit && hit.blob) { src.blob = hit.blob; idb.put(Object.assign({}, hit, { t: Date.now() })); return src.blob; }

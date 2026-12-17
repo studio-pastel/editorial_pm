@@ -92,7 +92,7 @@ async function showLoad(r, first, fromCache, opts) {
   opts = opts || {};
   S.lastLoadJson = JSON.stringify(r);
   S.loading = false; S.loaded = true;
-  const sig = () => JSON.stringify([S.tabName, S.settingsRows, S.designs.map((d) => [d.id, d.from, d.to, d.startText]), (S.folderFiles || []).map((f) => f.id + ':' + f.v), NS()]);
+  const sig = () => JSON.stringify([S.tabName, S.settingsRows, S.designs.map((d) => [d.id, d.from, d.to, d.startText]), (S.folderFiles || []).map((f) => f.id + ':' + f.v), NS(), S.model ? [...S.model.pages.keys()].map(kstr).join(',') : '']);
   const before = sig();
   applyLoad(r);
   const heavy = first || opts.full || before !== sig();
@@ -118,6 +118,11 @@ function applyLoad(r) {
   S.designs = parseDesignRows(r.designs || []);
   S.folderErr = r.folder && r.folder.error ? r.folder.error : '';
   S.folderFiles = r.folder && !r.folder.error ? naturalSort(r.folder.files || []) : [];
+  S.folderFiles.forEach((f) => {                 // a PDF replaced in the design folder is read again
+    const s = S.sources.get(f.id);
+    if (!s || !s.v || s.v === f.v) return;
+    s.v = ''; retrySource(s);
+  });
   S.statusOptions = r.statusOptions || {};
   S.comments = tableObjects(r.comments); S.figures = tableObjects(r.figures);
   S.expenses = r.expenses ? tableObjects(r.expenses) : null;

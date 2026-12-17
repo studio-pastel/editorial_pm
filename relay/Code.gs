@@ -17,7 +17,7 @@
  * 通知メールは「通知」タブに溜め、毎日18時に、その日の分を案件ごとに1通にまとめて送ります（18時以降の出来事は翌日18時）。
  * そのために、関数 setupNotifications を一度だけ実行してください（5分おきに送信を確かめる設定を作ります）。
  */
-const VERSION = '2026-12-06a';
+const VERSION = '2026-12-18a';
 const FEATURES = ['projectName', 'schedule', 'minutes', 'tasks', 'directory', 'invite', 'notices', 'designTrash', 'cast', 'castShot'];
 const CLIENT_ID = '89787741926-q2oegplkho4ulh38cpj9p8grkg718til.apps.googleusercontent.com';
 const ALLOWED_ORIGINS = ['https://studio-pastel.github.io'];
@@ -367,7 +367,18 @@ function allowedFile_(ss, me, id) {
   cache.put(ck, JSON.stringify(meta), 600);
   return meta;
 }
-function fileMeta_(ss, me, req) { return Object.assign({ ok: true }, allowedFile_(ss, me, req.id)); }
+/** the access check is cached, but the version (date and size) is always read fresh, so a PDF replaced in the folder is fetched again at once */
+function fileMeta_(ss, me, req) {
+  const meta = allowedFile_(ss, me, req.id);
+  try {
+    const f = DriveApp.getFileById(meta.id), v = f.getLastUpdated().getTime() + '-' + f.getSize();
+    if (v !== meta.v) {
+      Object.assign(meta, { name: f.getName(), size: f.getSize(), v });
+      CacheService.getScriptCache().put('ok:' + ss.getId() + ':' + me.key + ':' + meta.id, JSON.stringify(meta), 600);
+    }
+  } catch (e) { /* the cached answer stands */ }
+  return Object.assign({ ok: true }, meta);
+}
 function fileChunk_(ss, me, req) {
   const meta = allowedFile_(ss, me, req.id);
   const from = Math.max(0, Math.floor(Number(req.offset) || 0)), len = Math.min(CHUNK, Math.max(1, Math.floor(Number(req.length) || CHUNK)));

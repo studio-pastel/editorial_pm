@@ -1519,7 +1519,7 @@ function loadBlob(src) {
     let meta;
     try { meta = await relayFileMeta(src.id); } catch (e) { src.err = e.message; throw new Error(src.err); }
     if (meta.name && !src.name) src.name = meta.name;
-    src.size = meta.size;
+    src.size = meta.size; src.v = meta.v;
     const k = src.id + ':' + meta.v;
     const hit = await idb.get(k);
     if (hit && hit.blob) { src.blob = hit.blob; idb.put(Object.assign({}, hit, { t: Date.now() })); return src.blob; }
@@ -2386,7 +2386,7 @@ async function showLoad(r, first, fromCache, opts) {
   opts = opts || {};
   S.lastLoadJson = JSON.stringify(r);
   S.loading = false; S.loaded = true;
-  const sig = () => JSON.stringify([S.tabName, S.settingsRows, S.designs.map((d) => [d.id, d.from, d.to, d.startText]), (S.folderFiles || []).map((f) => f.id + ':' + f.v), NS()]);
+  const sig = () => JSON.stringify([S.tabName, S.settingsRows, S.designs.map((d) => [d.id, d.from, d.to, d.startText]), (S.folderFiles || []).map((f) => f.id + ':' + f.v), NS(), S.model ? [...S.model.pages.keys()].map(kstr).join(',') : '']);
   const before = sig();
   applyLoad(r);
   const heavy = first || opts.full || before !== sig();
@@ -2412,6 +2412,11 @@ function applyLoad(r) {
   S.designs = parseDesignRows(r.designs || []);
   S.folderErr = r.folder && r.folder.error ? r.folder.error : '';
   S.folderFiles = r.folder && !r.folder.error ? naturalSort(r.folder.files || []) : [];
+  S.folderFiles.forEach((f) => {                 // a PDF replaced in the design folder is read again
+    const s = S.sources.get(f.id);
+    if (!s || !s.v || s.v === f.v) return;
+    s.v = ''; retrySource(s);
+  });
   S.statusOptions = r.statusOptions || {};
   S.comments = tableObjects(r.comments); S.figures = tableObjects(r.figures);
   S.expenses = r.expenses ? tableObjects(r.expenses) : null;
@@ -4234,10 +4239,11 @@ function wire() {
   }));
   $('btnReload').addEventListener('click', async () => {
     const b = $('btnReload'); b.disabled = true;
+    // 再読み込み redoes everything: the sheet, the placement of the design PDFs, thumbnails and the 3D book.
+    // A PDF replaced in the folder is fetched again (see applyLoad); unchanged ones are kept.
     S.sources.forEach((s) => { if (!s.blob || !s.pdf) s.err = ''; });
     blobLoads.clear(); pdfLoads.clear();
-    await loadProject({ tab: S.tabName });
-    b.disabled = false;
+    try { await loadProject({ tab: S.tabName, full: true }); } finally { b.disabled = false; }
   });
   let logoutArmed = 0;
   $('userChip').addEventListener('click', () => {
