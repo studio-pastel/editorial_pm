@@ -23,7 +23,7 @@ const PAPERS = [
   { id: 'custom', name: '任意の厚み', t: 0 }
 ];
 const DEFAULTS = {
-  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect', nombre: 'body',
+  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect', nombre: 'body', coverPaper: '', bodyPaper: '',
   paper: 'jou90', t: 0.11, c: 0.4, bleed: 3, title: '', color: '#27474f',
   sheetUrl: '', tab: '', range: 'A1:Z600', colMap: null
 };
@@ -273,6 +273,7 @@ function extractDriveId(s) {
 /* ---- 「設定」tab: two columns, 項目 | 値 ---- */
 const SETTING_KEYS = [
   ['w', '判型幅（mm）'], ['h', '判型高さ（mm）'], ['binding', '綴じ'], ['bindType', '製本'], ['nombre', 'ページ番号'],
+  ['coverPaper', '表紙の用紙'], ['bodyPaper', '本文の用紙'],
   ['t', '本文紙の厚み（mm）'], ['c', '表紙の厚み（mm）'], ['bleed', '塗り足し（mm）'],
   ['name', '案件名'], ['title', '書名'], ['color', '背と表紙の色'], ['folder', 'デザインフォルダ'], ['tab', '台割タブ'], ['receiptFolder', '領収書フォルダ'],
   ['schedule', 'スケジュールシート'], ['scheduleTab', 'スケジュールタブ'], ['minutesFolder', '議事録フォルダ'],
@@ -301,7 +302,7 @@ function parseSettingsRows(rows) {
 function settingsToRows(set, cols) {
   const val = {
     w: set.w, h: set.h, binding: set.binding === 'R' ? '右綴じ' : '左綴じ', bindType: set.bindType === 'saddle' ? '中綴じ' : '無線綴じ',
-    nombre: set.nombre === 'cover' ? NOMBRE_LABEL.cover : NOMBRE_LABEL.body,
+    nombre: set.nombre === 'cover' ? NOMBRE_LABEL.cover : NOMBRE_LABEL.body, coverPaper: set.coverPaper || '', bodyPaper: set.bodyPaper || '',
     t: set.t, c: set.c, bleed: set.bleed, title: set.title || '', color: set.color || '', folder: set.folder || '', tab: set.tab || '', receiptFolder: set.receiptFolder || '',
     name: set.name || '', schedule: set.schedule || '', scheduleTab: set.scheduleTab || '', minutesFolder: set.minutesFolder || ''
   };

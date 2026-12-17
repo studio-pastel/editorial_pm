@@ -188,6 +188,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const nb = await p.evaluate(() => ({ t1: document.querySelector('.tile[data-k="1"]').textContent, start: document.getElementById('upStart').value, key3: parseKeyText('3'), lab: keyLabel(1), set: settingsToRows(S.set, S.colOverride).find((r) => r[0] === 'ページ番号')[1] }));
   ok(/P3/.test(nb.t1) && nb.start === '3' && nb.key3 === 1 && nb.lab === 'P3' && /表1を1/.test(nb.set), 'ページ番号「表1を1ページ目」: body page 1 shows as P3: ' + JSON.stringify(nb));
   await p.selectOption('#nombre', 'body'); await p.waitForTimeout(800);
+  // 用紙: typed in 判型・製本, shown above the board and written to 設定
+  await p.fill('#coverPaper', '架空コート 180kg'); await p.fill('#bodyPaper', '架空上質 70kg'); await p.waitForTimeout(400);
+  ok(/表紙：架空コート 180kg\n本文：架空上質 70kg/.test(await p.textContent('#boardInfo')), 'paper names shown: ' + await p.textContent('#boardInfo'));
+  await p.click('#btnSaveSet'); await p.waitForTimeout(1500);
+  ok(ss.sheets.find((x) => x.name === '設定').cells.some((r) => r[0] === '表紙の用紙' && r[1] === '架空コート 180kg'), '用紙 saved to 設定');
   ok(await p.evaluate(() => keyLabel(1) === 'P1' && document.getElementById('upStart').value === '1'), 'back to 表2の次を1ページ目');
 
   /* ---------- client ---------- */

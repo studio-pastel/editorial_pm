@@ -81,6 +81,8 @@ button { cursor: pointer; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-top: 12px; }
 .panel h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .08em; color: var(--mute); font-weight: 700; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; }
+.grid-form .field.wide { grid-column: span 2; }
+#boardInfo { white-space: pre-line; }
 .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .field > span { font-size: 12px; color: var(--mute); }
 .field input, .field select, .field textarea { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 6px 8px; min-width: 0; width: 100%; }
@@ -626,7 +628,9 @@ td .note { font-size: 12px; color: var(--mute); margin-top: 2px; white-space: pr
         <label class="field"><span>綴じ</span><select id="binding" class="ed"><option value="L">左綴じ（横組み）</option><option value="R">右綴じ（縦組み）</option></select></label>
         <label class="field"><span>製本</span><select id="bindType" class="ed"><option value="perfect">無線綴じ</option><option value="saddle">中綴じ</option></select></label>
         <label class="field" title="台割のページ番号の数え方。「表1を1ページ目」では表2が2ページ目、本文は3ページ目から（見返しなし）"><span>ページ番号</span><select id="nombre" class="ed"><option value="body">表2の次を1ページ目</option><option value="cover">表1を1ページ目（見返しなし）</option></select></label>
-        <label class="field"><span>本文紙</span><select id="paperPreset" class="ed"></select></label>
+        <label class="field wide"><span>表紙の用紙</span><input id="coverPaper" class="ed" type="text" autocomplete="off" placeholder="例：ヴァンヌーボVG スノーホワイト 195kg"></label>
+        <label class="field wide"><span>本文の用紙</span><input id="bodyPaper" class="ed" type="text" autocomplete="off" placeholder="例：b7トラネクスト 73kg"></label>
+        <label class="field"><span>本文紙の厚み（目安）</span><select id="paperPreset" class="ed"></select></label>
         <label class="field"><span>紙厚 (mm／1枚)</span><input id="paperT" class="ed" type="number" min="0.02" max="0.5" step="0.005"></label>
         <label class="field"><span>表紙厚 (mm)</span><input id="coverT" class="ed" type="number" min="0.1" max="8" step="0.1"></label>
         <label class="field"><span>塗り足し (mm)</span><input id="bleed" class="ed" type="number" min="0" max="10" step="0.5"></label>
@@ -881,7 +885,7 @@ const PAPERS = [
   { id: 'custom', name: '任意の厚み', t: 0 }
 ];
 const DEFAULTS = {
-  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect', nombre: 'body',
+  trim: 'A4', w: 210, h: 297, binding: 'L', bindType: 'perfect', nombre: 'body', coverPaper: '', bodyPaper: '',
   paper: 'jou90', t: 0.11, c: 0.4, bleed: 3, title: '', color: '#27474f',
   sheetUrl: '', tab: '', range: 'A1:Z600', colMap: null
 };
@@ -1131,6 +1135,7 @@ function extractDriveId(s) {
 /* ---- 「設定」tab: two columns, 項目 | 値 ---- */
 const SETTING_KEYS = [
   ['w', '判型幅（mm）'], ['h', '判型高さ（mm）'], ['binding', '綴じ'], ['bindType', '製本'], ['nombre', 'ページ番号'],
+  ['coverPaper', '表紙の用紙'], ['bodyPaper', '本文の用紙'],
   ['t', '本文紙の厚み（mm）'], ['c', '表紙の厚み（mm）'], ['bleed', '塗り足し（mm）'],
   ['name', '案件名'], ['title', '書名'], ['color', '背と表紙の色'], ['folder', 'デザインフォルダ'], ['tab', '台割タブ'], ['receiptFolder', '領収書フォルダ'],
   ['schedule', 'スケジュールシート'], ['scheduleTab', 'スケジュールタブ'], ['minutesFolder', '議事録フォルダ'],
@@ -1159,7 +1164,7 @@ function parseSettingsRows(rows) {
 function settingsToRows(set, cols) {
   const val = {
     w: set.w, h: set.h, binding: set.binding === 'R' ? '右綴じ' : '左綴じ', bindType: set.bindType === 'saddle' ? '中綴じ' : '無線綴じ',
-    nombre: set.nombre === 'cover' ? NOMBRE_LABEL.cover : NOMBRE_LABEL.body,
+    nombre: set.nombre === 'cover' ? NOMBRE_LABEL.cover : NOMBRE_LABEL.body, coverPaper: set.coverPaper || '', bodyPaper: set.bodyPaper || '',
     t: set.t, c: set.c, bleed: set.bleed, title: set.title || '', color: set.color || '', folder: set.folder || '', tab: set.tab || '', receiptFolder: set.receiptFolder || '',
     name: set.name || '', schedule: set.schedule || '', scheduleTab: set.scheduleTab || '', minutesFolder: set.minutesFolder || ''
   };
@@ -1839,7 +1844,8 @@ function renderStats() {
   if (S.model.missing.length) bits.push('<span class="warn">未記入 ' + S.model.missing.length + 'P</span>');
   bits.push('<span>デザイン <b>' + placed + '</b>／' + total + '</span>');
   st.innerHTML = bits.join('');
-  $('boardInfo').textContent = '本文 ' + N + 'P（' + (sp.binding === 'L' ? '左綴じ' : '右綴じ') + '・' + (sp.bindType === 'saddle' ? '中綴じ' : '無線綴じ') + '）';
+  const papers = [sp.coverPaper ? '表紙：' + sp.coverPaper : '', sp.bodyPaper ? '本文：' + sp.bodyPaper : ''].filter(Boolean).join('\n');
+  $('boardInfo').textContent = '本文 ' + N + 'P（' + (sp.binding === 'L' ? '左綴じ' : '右綴じ') + '・' + (sp.bindType === 'saddle' ? '中綴じ' : '無線綴じ') + '）' + (papers ? '\n' + papers : '');
   $('spineInfo').textContent = '背幅の目安 ' + spine + ' mm＝（' + leafCount(N) + '枚×' + sp.t + 'mm）＋表紙 ' + sp.c + 'mm×2　※糊代・ミゾの分は含みません';
 }
 
@@ -2587,7 +2593,7 @@ function initSettingsUI() {
     if ($('upStart').value.trim() === was) $('upStart').value = startFieldText(1);
     onSettingsChanged();
   });
-  ['trimW', 'trimH', 'binding', 'bindType', 'paperT', 'coverT', 'bleed', 'bookTitle', 'coverColor'].forEach((id) => $(id).addEventListener('input', () => { readSettingsFromUI(); onSettingsChanged(); }));
+  ['trimW', 'trimH', 'binding', 'bindType', 'paperT', 'coverT', 'bleed', 'bookTitle', 'coverColor', 'coverPaper', 'bodyPaper'].forEach((id) => $(id).addEventListener('input', () => { readSettingsFromUI(); onSettingsChanged(); }));
   $('folderUrl').addEventListener('change', () => { S.set.folder = $('folderUrl').value.trim(); });
   pushSettingsToUI();
 }
@@ -2597,6 +2603,7 @@ function pushSettingsToUI() {
   $('binding').value = s.binding; $('bindType').value = s.bindType; $('nombre').value = s.nombre === 'cover' ? 'cover' : 'body';
   if (/^(1|3)$/.test($('upStart').value.trim())) $('upStart').value = startFieldText(1);
   $('paperPreset').value = s.paper; $('paperT').value = s.t; $('coverT').value = s.c; $('bleed').value = s.bleed;
+  $('coverPaper').value = s.coverPaper || ''; $('bodyPaper').value = s.bodyPaper || '';
   $('bookTitle').value = s.title || ''; $('coverColor').value = s.color || '#27474f'; $('folderUrl').value = s.folder || '';
   $('projName').value = s.name || ''; $('schedUrl').value = s.schedule || '';
   document.querySelectorAll('.ed').forEach((el) => { el.disabled = !isStaff(); });
@@ -2609,6 +2616,7 @@ function readSettingsFromUI() {
   s.t = num('paperT', s.t, 0.02, 0.5);
   const ph = PAPERS.find((x) => x.t && Math.abs(x.t - s.t) < 1e-6); s.paper = ph ? ph.id : 'custom'; $('paperPreset').value = s.paper;
   s.c = num('coverT', s.c, 0.1, 8); s.bleed = num('bleed', s.bleed, 0, 10);
+  s.coverPaper = $('coverPaper').value.trim(); s.bodyPaper = $('bodyPaper').value.trim();
   s.title = $('bookTitle').value; s.color = $('coverColor').value; s.folder = $('folderUrl').value.trim();
   s.name = $('projName').value.trim(); s.schedule = $('schedUrl').value.trim();
 }

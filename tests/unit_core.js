@@ -15,6 +15,9 @@ assert.strictEqual(r.find(x=>x[0]==='種別列')[1], 'なし');
 const back = c.parseSettingsRows(r);
 assert.deepStrictEqual(back.set, {w:182,h:257,binding:'R',bindType:'saddle',nombre:'body',t:0.1,c:0.3,bleed:3,title:'本',color:'#112233',folder:'https://drive.google.com/drive/folders/1ZZ',tab:'台割'});
 assert.deepStrictEqual(back.cols, {page:0,title:4,kind:-1});
+{ const pr = c.parseSettingsRows(c.settingsToRows(Object.assign({}, set, { coverPaper: 'ヴァンヌーボVG 195kg', bodyPaper: 'b7トラネクスト 73kg' }), {}));
+  assert.strictEqual(pr.set.coverPaper, 'ヴァンヌーボVG 195kg'); assert.strictEqual(pr.set.bodyPaper, 'b7トラネクスト 73kg');
+  assert.ok(c.settingsToRows(set, {}).some((x) => x[0] === '表紙の用紙') && c.settingsToRows(set, {}).some((x) => x[0] === '本文の用紙')); }
 const des = c.parseDesignRows([c.DESIGN_HEADER||['ファイル'],['https://drive.google.com/file/d/AAAAAAAAAAAAAAAAAAAAAA/view','a.pdf','1','4','1',''],['BBBBBBBBBBBBBBBBBBBBBBBB','b.pdf','2','','表1',''],['https://drive.google.com/file/d/CCCCCCCCCCCCCCCCCCCCCC/view','c.pdf','','','背','']]);
 assert.strictEqual(des.length, 3); assert.strictEqual(des[1].start, 'F'); assert.strictEqual(des[1].to, null); assert.strictEqual(des[0].row, 2);
 const as = c.computeAssignments(des, 8, (id)=> id.startsWith('B') ? 3 : null);

@@ -81,6 +81,8 @@ button { cursor: pointer; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-top: 12px; }
 .panel h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .08em; color: var(--mute); font-weight: 700; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; }
+.grid-form .field.wide { grid-column: span 2; }
+#boardInfo { white-space: pre-line; }
 .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .field > span { font-size: 12px; color: var(--mute); }
 .field input, .field select, .field textarea { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 6px 8px; min-width: 0; width: 100%; }

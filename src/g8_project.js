@@ -293,7 +293,7 @@ function initSettingsUI() {
     if ($('upStart').value.trim() === was) $('upStart').value = startFieldText(1);
     onSettingsChanged();
   });
-  ['trimW', 'trimH', 'binding', 'bindType', 'paperT', 'coverT', 'bleed', 'bookTitle', 'coverColor'].forEach((id) => $(id).addEventListener('input', () => { readSettingsFromUI(); onSettingsChanged(); }));
+  ['trimW', 'trimH', 'binding', 'bindType', 'paperT', 'coverT', 'bleed', 'bookTitle', 'coverColor', 'coverPaper', 'bodyPaper'].forEach((id) => $(id).addEventListener('input', () => { readSettingsFromUI(); onSettingsChanged(); }));
   $('folderUrl').addEventListener('change', () => { S.set.folder = $('folderUrl').value.trim(); });
   pushSettingsToUI();
 }
@@ -303,6 +303,7 @@ function pushSettingsToUI() {
   $('binding').value = s.binding; $('bindType').value = s.bindType; $('nombre').value = s.nombre === 'cover' ? 'cover' : 'body';
   if (/^(1|3)$/.test($('upStart').value.trim())) $('upStart').value = startFieldText(1);
   $('paperPreset').value = s.paper; $('paperT').value = s.t; $('coverT').value = s.c; $('bleed').value = s.bleed;
+  $('coverPaper').value = s.coverPaper || ''; $('bodyPaper').value = s.bodyPaper || '';
   $('bookTitle').value = s.title || ''; $('coverColor').value = s.color || '#27474f'; $('folderUrl').value = s.folder || '';
   $('projName').value = s.name || ''; $('schedUrl').value = s.schedule || '';
   document.querySelectorAll('.ed').forEach((el) => { el.disabled = !isStaff(); });
@@ -315,6 +316,7 @@ function readSettingsFromUI() {
   s.t = num('paperT', s.t, 0.02, 0.5);
   const ph = PAPERS.find((x) => x.t && Math.abs(x.t - s.t) < 1e-6); s.paper = ph ? ph.id : 'custom'; $('paperPreset').value = s.paper;
   s.c = num('coverT', s.c, 0.1, 8); s.bleed = num('bleed', s.bleed, 0, 10);
+  s.coverPaper = $('coverPaper').value.trim(); s.bodyPaper = $('bodyPaper').value.trim();
   s.title = $('bookTitle').value; s.color = $('coverColor').value; s.folder = $('folderUrl').value.trim();
   s.name = $('projName').value.trim(); s.schedule = $('schedUrl').value.trim();
 }

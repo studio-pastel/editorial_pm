@@ -95,7 +95,9 @@
         <label class="field"><span>綴じ</span><select id="binding" class="ed"><option value="L">左綴じ（横組み）</option><option value="R">右綴じ（縦組み）</option></select></label>
         <label class="field"><span>製本</span><select id="bindType" class="ed"><option value="perfect">無線綴じ</option><option value="saddle">中綴じ</option></select></label>
         <label class="field" title="台割のページ番号の数え方。「表1を1ページ目」では表2が2ページ目、本文は3ページ目から（見返しなし）"><span>ページ番号</span><select id="nombre" class="ed"><option value="body">表2の次を1ページ目</option><option value="cover">表1を1ページ目（見返しなし）</option></select></label>
-        <label class="field"><span>本文紙</span><select id="paperPreset" class="ed"></select></label>
+        <label class="field wide"><span>表紙の用紙</span><input id="coverPaper" class="ed" type="text" autocomplete="off" placeholder="例：ヴァンヌーボVG スノーホワイト 195kg"></label>
+        <label class="field wide"><span>本文の用紙</span><input id="bodyPaper" class="ed" type="text" autocomplete="off" placeholder="例：b7トラネクスト 73kg"></label>
+        <label class="field"><span>本文紙の厚み（目安）</span><select id="paperPreset" class="ed"></select></label>
         <label class="field"><span>紙厚 (mm／1枚)</span><input id="paperT" class="ed" type="number" min="0.02" max="0.5" step="0.005"></label>
         <label class="field"><span>表紙厚 (mm)</span><input id="coverT" class="ed" type="number" min="0.1" max="8" step="0.1"></label>
         <label class="field"><span>塗り足し (mm)</span><input id="bleed" class="ed" type="number" min="0" max="10" step="0.5"></label>

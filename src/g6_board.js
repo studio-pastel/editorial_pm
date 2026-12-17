@@ -133,7 +133,8 @@ function renderStats() {
   if (S.model.missing.length) bits.push('<span class="warn">未記入 ' + S.model.missing.length + 'P</span>');
   bits.push('<span>デザイン <b>' + placed + '</b>／' + total + '</span>');
   st.innerHTML = bits.join('');
-  $('boardInfo').textContent = '本文 ' + N + 'P（' + (sp.binding === 'L' ? '左綴じ' : '右綴じ') + '・' + (sp.bindType === 'saddle' ? '中綴じ' : '無線綴じ') + '）';
+  const papers = [sp.coverPaper ? '表紙：' + sp.coverPaper : '', sp.bodyPaper ? '本文：' + sp.bodyPaper : ''].filter(Boolean).join('\n');
+  $('boardInfo').textContent = '本文 ' + N + 'P（' + (sp.binding === 'L' ? '左綴じ' : '右綴じ') + '・' + (sp.bindType === 'saddle' ? '中綴じ' : '無線綴じ') + '）' + (papers ? '\n' + papers : '');
   $('spineInfo').textContent = '背幅の目安 ' + spine + ' mm＝（' + leafCount(N) + '枚×' + sp.t + 'mm）＋表紙 ' + sp.c + 'mm×2　※糊代・ミゾの分は含みません';
 }
 
